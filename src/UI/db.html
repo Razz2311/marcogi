@@ -1,0 +1,92 @@
+<!doctype html>
+<html class="dark" lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Thông báo - Ứng dụng ngưng hỗ trợ macro</title>
+    <link rel="stylesheet" href="assets/vendor-fonts.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="assets/vendor/tailwind-cdn.js"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              primary: "#2dd4bf",
+              background: "#090d16",
+              surface: "#090d16",
+              "surface-container": "#131b2b",
+              "surface-container-high": "#1a2436",
+              "surface-container-highest": "#222e44",
+              "on-background": "#e7edf8",
+              "on-surface": "#e7edf8",
+              "on-surface-variant": "#8fa0ba",
+              outline: "rgba(148, 163, 184, 0.18)",
+              teal: "#2dd4bf",
+            },
+            fontFamily: {
+              "body-md": ["Hanken Grotesk", "sans-serif"],
+              "headline-md": ["Hanken Grotesk", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body
+    class="bg-background text-on-background font-body-md antialiased min-h-screen flex items-center justify-center p-6 select-none overflow-hidden"
+  >
+    <main class="w-full max-w-lg">
+      <div
+        class="bg-surface-container/95 border border-red-500/35 rounded-2xl p-8 md:p-10 shadow-2xl text-center flex flex-col items-center gap-5 relative overflow-hidden"
+      >
+        <div
+          class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-red-500/80 to-transparent"
+        ></div>
+
+        <img
+          src="assets/icon.png"
+          alt="Logo"
+          class="w-24 h-24 object-contain drop-shadow-lg"
+        />
+
+        <div
+          class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-red-500/15 border border-red-500/35 text-red-400 text-xs font-bold tracking-wider uppercase"
+        >
+          <span class="material-symbols-outlined text-base">block</span>
+          <span>Ngưng hoạt động</span>
+        </div>
+
+        <h1
+          class="font-headline-md text-2xl md:text-3xl font-extrabold text-white tracking-tight leading-snug"
+        >
+          Ứng dụng ngưng hỗ trợ macro
+        </h1>
+
+        <p class="text-sm text-on-surface-variant leading-relaxed max-w-md">
+          Hệ thống backend và các tính năng macro của ứng dụng đã bị vô hiệu hoá hoàn toàn.
+        </p>
+
+        <button
+          id="closeAppBtn"
+          type="button"
+          class="mt-2 px-6 py-2.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/40 font-semibold text-sm transition-all active:scale-95 cursor-pointer flex items-center gap-2"
+        >
+          <span class="material-symbols-outlined text-lg">power_settings_new</span>
+          <span>Thoát ứng dụng</span>
+        </button>
+      </div>
+    </main>
+
+    <script>
+      document.getElementById("closeAppBtn")?.addEventListener("click", () => {
+        if (window.unlockerNative && typeof window.unlockerNative.quitApp === "function") {
+          window.unlockerNative.quitApp();
+        } else {
+          window.close();
+        }
+      });
+    </script>
+  </body>
+</html>

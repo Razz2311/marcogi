@@ -1,0 +1,69 @@
+{
+  "name": "ui",
+  "version": "1.2.3",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "package": "pnpm package:win",
+    "package:win": "electron-builder --win --dir",
+    "package:win:installer": "electron-builder --win nsis",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "build": {
+    "appId": "com.skirk.macro",
+    "productName": "Cryss",
+    "asar": true,
+    "compression": "maximum",
+    "directories": {
+      "output": "../../build/app"
+    },
+    "win": {
+      "electronLanguages": [
+        "en-US",
+        "vi"
+      ],
+      "requestedExecutionLevel": "asInvoker",
+      "executableName": "Cryss",
+      "icon": "icon.png",
+      "extraResources": []
+    },
+    "files": [
+      "announcement.js",
+      "index.html",
+      "main.js",
+      "preload.js",
+      "shared.js",
+      "unlocker.js",
+      "updater.js",
+      "version.json",
+      "db.html",
+      "db.js",
+      "cb.html",
+      "cb.js",
+      "cus.html",
+      "cus.js",
+      "cuscombo.html",
+      "cuscombo.css",
+      "cuscombo.js",
+      "cuscombo-advanced.html",
+      "cuscombo-advanced.css",
+      "cuscombo-advanced.js",
+      "style.css",
+      "icon.png",
+      "logo.png",
+      "assets/**/*"
+    ]
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^43.1.0",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "ini": "^7.0.0"
+  }
+}
