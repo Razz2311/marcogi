@@ -105,6 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             busy = false
             render(failure,Boolean(failure))
+            if (failure && window.alert) window.alert(failure)
         }
     }
     window.macro?.onStatus?.(message => {
@@ -128,7 +129,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return update()
     })
-    run.onclick = () => apply(!active)
+    run.onclick = () => {
+        if (listening) cancelCapture()
+        return apply(!active)
+    }
 
     function resolveKeyName(e) {
         // ── Mouse ────────────────────────────────────────────────────────────
@@ -212,6 +216,10 @@ document.addEventListener('DOMContentLoaded', () => {
         render()
     }
     function capture(event) {
+        if (event.type === 'mousedown' && event.button === 0 && event.target === run) {
+            cancelCapture()
+            return
+        }
         event.preventDefault()
         event.stopPropagation()
         if (event.repeat) return

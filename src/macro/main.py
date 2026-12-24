@@ -112,11 +112,14 @@ def main():
     read_key.argtypes = [ctypes.c_int]
     read_key.restype = ctypes.c_short
     rt.install_guards()
+    if sys.argv[1:] == ['--check-package']:
+        print(f"CHECK OK {vk}", flush=True)
+        return
     rt.run_enabled = True
 
     def wait_for_stop():
         try:
-            sys.stdin.buffer.read(1)
+            sys.stdin.buffer.raw.read(1)
         finally:
             rt.shutdown.set()
 

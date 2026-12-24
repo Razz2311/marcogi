@@ -43,6 +43,7 @@ function showMainWindow() {
         mainWin.restore();
     }
     if (!mainWin.isVisible()) {
+        if (app.isPackaged) mainWin.setTitle('Cryss · EXE 02')
         mainWin.show();
     }
     mainWin.focus();
@@ -72,7 +73,15 @@ ipcMain.handle('macro-start', async (event, config) => {
     if (process.platform !== 'win32') throw Error('Bản giao diện này cần Windows')
     const command = app.isPackaged ? path.join(process.resourcesPath, 'macro', 'Macro.exe') : 'python'
     const args = app.isPackaged ? [] : ['-u', path.join(__dirname, '../macro/main.py')]
-    const child = backend = spawn(command, args, { windowsHide: true })
+    logE('RUN ' + command)
+    if (app.isPackaged && !fs.existsSync(command)) {
+        logE('Missing ' + command)
+        throw Error('Thiếu ' + command + '. Hãy đóng gói lại toàn bộ ứng dụng.')
+    }
+    const child = backend = spawn(command, args, {
+        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+        cwd: app.isPackaged ? path.dirname(command) : undefined
+    })
     let error = ''
     child.stderr.on('data', data => { error = (error + data.toString()).slice(-800) })
     child.on('error', err => { error = err.message })
@@ -85,6 +94,7 @@ ipcMain.handle('macro-start', async (event, config) => {
         createInterface({ input: child.stdout }).on('line', line => {
             if (line === 'READY') {
                 clearTimeout(timer)
+                logE('Macro READY')
                 resolve(true)
             } else {
                 try {
@@ -99,6 +109,7 @@ ipcMain.handle('macro-start', async (event, config) => {
             clearTimeout(timer)
             backend = null
             if (code && !error) error = 'Python đã thoát với mã ' + code
+            logE('Macro exit ' + code + ' ' + error)
             reject(Error(error || 'Đã dừng'))
             if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('macro-ended', error)
         })
@@ -131,6 +142,7 @@ async function createWindow() {
     mainWin.removeMenu();
 
     mainWin.once('ready-to-show', () => {
+        if (app.isPackaged) mainWin.setTitle('Cryss · EXE 02')
         mainWin.show();
     });
 
