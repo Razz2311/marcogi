@@ -59,10 +59,6 @@ function renderCombos() {
         card.className = "combo-card";
         card.dataset.id = combo.id;
 
-        const hotkeyDisplay = combo.hotkey
-            ? `<span class="combo-hotkey has-key">⌨ ${escapeHtml(formatHotkey(combo.hotkey))}</span>`
-            : `<span class="combo-hotkey no-key">Chưa gán phím</span>`;
-
         const timelineTags = (combo.timeline || []).map(fn => {
             const label = ACTION_LABEL_MAP.get(fn) || fn;
             return `<span class="preview-tag">${escapeHtml(label)}</span>`;
@@ -72,7 +68,7 @@ function renderCombos() {
             <div class="combo-info">
                 <h3 class="combo-name">${escapeHtml(combo.name || "Unnamed")}</h3>
                 <div class="combo-meta">
-                    ${hotkeyDisplay}
+                    <span class="combo-hotkey has-key">Dùng phím chung</span>
                     <span class="combo-actions-count">${(combo.timeline || []).length} action</span>
                 </div>
                 <div class="combo-timeline-preview">${timelineTags}</div>
@@ -116,19 +112,6 @@ async function confirmDeleteCombo() {
     renderCombos();
 
     showToast("Đã xóa combo.");
-}
-
-function formatHotkey(hotkey) {
-    if (!hotkey) return "";
-    const labels = {
-        shift: "Shift", ctrl: "Ctrl", alt: "Alt", caps_lock: "CapsLock",
-        space: "Space", enter: "Enter", esc: "Esc", delete: "Delete"
-    };
-    if (labels[hotkey]) return labels[hotkey];
-    if (/^f\d+$/.test(hotkey)) return hotkey.toUpperCase();
-    if (/^mouse_\d+$/.test(hotkey)) return `Mouse${hotkey.slice(6)}`;
-    if (/^mouse\d+$/.test(hotkey)) return `Mouse${hotkey.slice(5)}`;
-    return hotkey.length === 1 ? hotkey.toUpperCase() : hotkey;
 }
 
 function escapeHtml(str) {

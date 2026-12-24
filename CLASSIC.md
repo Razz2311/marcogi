@@ -8,9 +8,11 @@ pnpm --dir src/UI install
 pnpm --dir src/UI start
 ```
 
-Trong Combo chính, chọn một combo, bấm ô phím và nhấn F6. Bấm SAVE để lưu trên máy hoặc RUN để lưu và bật các combo đã gán. Nhấn Esc trong lúc gán để xóa phím. Phím tắt của mỗi combo phải khác nhau. F12, hai nút chuột chính, Shift, W, A, D, Q, E và 1 được dành riêng. Có thể dùng nút giữa hoặc nút hông chuột.
+Trong Combo chính, chọn một combo có sẵn hoặc tự tạo. Chọn Đổi phím và nhấn phím muốn dùng. Phím chung, FPS và lựa chọn combo được lưu tự động. Esc hủy đổi phím. Bấm RUN một lần, sau đó có thể đổi combo hoặc phím mà không cần bấm RUN lại. Ứng dụng kết thúc phiên cũ trước khi khởi động phiên mới. Chỉ combo đang chọn được chạy.
 
-Ở trang tạo combo, kéo hoặc bấm từng khối, đặt tên, gán phím rồi lưu. Có thể sửa và xóa trên trang quản lý. Dữ liệu nằm trong localStorage của Electron. Bản này không đọc lại config.json từ bản trước.
+Lần đầu, phím cũ của combo đã chọn được ưu tiên. Nếu chưa gán, ứng dụng lấy phím cũ hợp lệ đầu tiên hoặc F6. F12, hai nút chuột chính, Shift, W, A, D, Q, E và 1 được dành riêng. Có thể dùng nút giữa hoặc nút hông chuột.
+
+Ở trang tạo combo, kéo hoặc bấm từng khối, đặt tên rồi lưu. Có thể sửa và xóa trên trang quản lý. Quay lại Combo chính để chọn combo vừa tạo.
 
 Sau khi bật, giữ phím đã gán khi cửa sổ Genshin đang ở trước. Nhả phím hoặc chuyển khỏi game để ngắt chuỗi. F12, STOP, chuyển trang hoặc thoát ứng dụng sẽ kết thúc phiên. Mỗi lần chỉ chạy một chuỗi. Không có bộ mở khóa, launcher hoặc tự cập nhật. Không cần mở cổng 5000.
 

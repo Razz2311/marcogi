@@ -12,111 +12,116 @@ const chooseCombo = [
 ]
 
 const STORAGE_KEY = "selectedCombo"
-const SIGN_KEY_STORAGE = "comboSignKeys" // NEW: { comboValue: "KeyName", ... }
-const FPS_STORAGE = "FPS" // NEW: store FPS value
 
-// ── DEBUG HELPER ─────────────────────────────────────────────────────────────
-function showStatusBanner(msg, isError = false) {
-    let banner = document.getElementById('__debugBanner')
-    if (!banner) {
-        banner = document.createElement('div')
-        banner.id = '__debugBanner'
-        banner.style.cssText = [
-            'position:fixed', 'top:0', 'left:0', 'right:0',
-            'padding:6px 12px', 'font-size:12px', 'z-index:9999',
-            'word-break:break-all', 'white-space:pre-wrap'
-        ].join(';')
-        document.body.prepend(banner)
+document.addEventListener('DOMContentLoaded', () => {
+    const select = document.getElementById('chooseTb')
+    const fps = document.getElementById('FPS')
+    const bind = document.getElementById('bindKeyBtn')
+    const edit = document.getElementById('changeKey')
+    const run = document.getElementById('runBtn')
+    const status = document.getElementById('comboStatus')
+    const reserved = new Set(['left','right','shift','shift_l','shift_r','w','q','e','a','d','1','f12'])
+    const custom = new Map()
+    const labels = new Map()
+    function load(name, fallback) {
+        try { return JSON.parse(localStorage.getItem(name)) ?? fallback }
+        catch { return fallback }
     }
-    banner.style.background = isError ? '#c0392b' : '#27ae60'
-    banner.style.color = '#fff'
-    banner.textContent = msg
-    if (!isError) setTimeout(() => { if (banner.textContent === msg) banner.remove() }, 3000)
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-    const chooseTb = document.getElementById("chooseTb")
-    const saveBtn = document.getElementById("saveBtn")
-    const bindKeyBtn = document.getElementById("bindKeyBtn")    // NEW
-    const savedKeyBadge = document.getElementById("savedKeyBadge") // NEW
-
-    // ── Populate combo dropdown ──────────────────────────────────────────────
-    chooseCombo.forEach((combo, index) => {
-        const option = document.createElement("option")
-        option.value = combo
-        option.textContent = `Combo ${index + 1}: ${combo}`
-        chooseTb.appendChild(option)
-    })
-
-    const savedCombo = localStorage.getItem(STORAGE_KEY)
-    if (savedCombo && chooseCombo.includes(savedCombo)) {
-        chooseTb.value = savedCombo
+    function option(id, label) {
+        const item = document.createElement('option')
+        item.value = id
+        item.textContent = label
+        select.appendChild(item)
+        labels.set(id,label)
     }
-
-    const fpsInput = document.getElementById("FPS")
-    if (fpsInput) {
-        fpsInput.value = LoadFPS()
+    for (const name of chooseCombo) option(name, name.replace(/^C0:  Combo /,''))
+    const saved = load('customCombos', [])
+    for (const combo of Array.isArray(saved) ? saved : []) {
+        if (!combo?.id || !combo.pythonSequence?.length) continue
+        const id = 'custom:' + combo.id
+        custom.set(id, combo)
+        option(id, 'Tự tạo · ' + combo.name)
     }
+    const last = localStorage.getItem(STORAGE_KEY)
+    select.value = labels.has(last) ? last : chooseCombo[0]
+    fps.value = localStorage.getItem('FPS') || '120'
 
-    function LoadFPS() {
-        const savedFPS = localStorage.getItem(FPS_STORAGE)
-        if (savedFPS) {
-            return parseInt(savedFPS, 10)
+    // Migrate once. Old per-combo assignments never enter a running session.
+    const old = load('comboSignKeys', {})
+    const candidates = [localStorage.getItem('sharedTrigger'), old[select.value],
+        ...Object.values(old), ...Array.from(custom.values(), c => c.hotkey), 'f6']
+    let key = candidates.find(k => typeof k === 'string' && k && !reserved.has(k))
+    let active = false, busy = false, listening = false, leaving = false
+    let version = 0
+    window.addEventListener('pagehide', () => { leaving = true })
+
+    function render(message='', error=false) {
+        bind.textContent = listening ? 'Nhấn phím mới · Esc hủy' : key.toUpperCase()
+        bind.classList.toggle('bind-key-listening',listening)
+        bind.classList.toggle('bind-key-captured',!listening)
+        run.classList.toggle('run-active',active)
+        run.textContent = busy ? 'Đang áp dụng…' : active ? '⏹ STOP' : '▶ RUN'
+        for (const el of [select,bind,edit,run,fps]) el.disabled = busy
+        status.textContent = message || (key.toUpperCase() + ' → ' + labels.get(select.value))
+        status.classList.toggle('error',error)
+    }
+    function persist() {
+        localStorage.setItem('sharedTrigger',key)
+        localStorage.setItem(STORAGE_KEY,select.value)
+        localStorage.setItem('FPS',fps.value)
+    }
+    function config() {
+        const combo = custom.get(select.value)
+        return {
+            FPS:Number(fps.value),
+            comboSignKeys:combo ? {} : {[select.value]:key},
+            customCombos:combo ? [{...combo, hotkey:key}] : []
         }
-        return 120 // default FPS
     }
-
-    // ── NEW: Sign Key (bind key) helpers ─────────────────────────────────────
-
-    /** Load map of { comboValue: keyName } from localStorage */
-    function loadSignKeys() {
+    // The Python worker takes one configuration on launch. Close the old
+    // session fully before replacing it, keeping the independent FPS HUD alive.
+    async function apply(wantRun) {
+        if (busy || leaving) return
+        busy = true
+        let failure = ''
+        render()
         try {
-            return JSON.parse(localStorage.getItem(SIGN_KEY_STORAGE)) || {}
-        } catch {
-            return {}
+            if (active) {
+                await window.macro.stop()
+                active = false
+            }
+            if (!wantRun || leaving) return
+            const startedAt = version
+            await window.macro.start(config())
+            active = version === startedAt
+        } catch (err) {
+            active = false
+            failure = err.message
+        } finally {
+            busy = false
+            render(failure,Boolean(failure))
         }
     }
-
-    /** Save the full map back to localStorage */
-    function saveSignKeys(map) {
-        localStorage.setItem(SIGN_KEY_STORAGE, JSON.stringify(map))
+    window.macro?.onStop(error => {
+        version++
+        active = false
+        if (!busy || error) render(error || 'Đã dừng macro', Boolean(error))
+    })
+    function update() {
+        persist()
+        render()
+        if (active) return apply(true)
     }
-
-    /** Pending key captured but not yet saved */
-    let pendingKey = null
-
-    /** Update the capture button text and the saved badge for current combo */
-    function refreshBindUI() {
-        const map = loadSignKeys()
-        const combo = chooseTb.value
-        const saved = map[combo]
-
-        if (pendingKey !== null) {
-            // Show pending (unsaved) state
-            bindKeyBtn.textContent = `⌨ ${pendingKey}`
-            bindKeyBtn.classList.add("bind-key-captured")
-            bindKeyBtn.classList.remove("bind-key-listening")
-        } else {
-            bindKeyBtn.textContent = saved ? `⌨ ${saved}` : "Click to bind a key..."
-            bindKeyBtn.classList.toggle("bind-key-captured", !!saved)
-            bindKeyBtn.classList.remove("bind-key-listening")
+    select.addEventListener('change',update)
+    fps.addEventListener('change', () => {
+        if (!fps.value || !fps.reportValidity()) {
+            fps.value = localStorage.getItem('FPS') || '120'
+            return render('FPS phải là số nguyên từ 1 đến 1000.',true)
         }
+        return update()
+    })
+    run.onclick = () => apply(!active)
 
-        if (saved) {
-            savedKeyBadge.textContent = `Saved: ${saved}`
-            savedKeyBadge.style.display = "inline-block"
-        } else {
-            savedKeyBadge.style.display = "none"
-        }
-    }
-
-    /**
-     * Convert a raw key/button event into a pynput-compatible name string.
-     * Output must match what parse_input(name) in main.py accepts:
-     *   - Button.{name}   → "left", "right", "middle"
-     *   - Key.{name}      → "caps_lock", "f1", "shift", "enter", ...
-     *   - single char     → "a", "1", "q", ...
-     */
     function resolveKeyName(e) {
         // ── Mouse ────────────────────────────────────────────────────────────
         if (e.type === "mousedown") {
@@ -187,122 +192,46 @@ document.addEventListener("DOMContentLoaded", () => {
         // ── Fallback: dùng e.key nếu là ký tự đơn ───────────────────────────
         if (e.key && e.key.length === 1) return e.key.toLowerCase()
 
-        return e.code ?? e.key
+        return null
     }
 
 
-    /** Start listening for the next key/mouse press */
-    function startCapture() {
-        bindKeyBtn.textContent = "Press any key or mouse button... (ESC to clear)"
-        bindKeyBtn.classList.add("bind-key-listening")
-        bindKeyBtn.classList.remove("bind-key-captured")
-        savedKeyBadge.style.display = "none"
-        pendingKey = null
-
-        function preventNextMouseUp(e) {
-            e.preventDefault()
-            e.stopPropagation()
-            window.removeEventListener("mouseup", preventNextMouseUp, true)
-        }
-
-        function preventNextClick(e) {
-            e.preventDefault()
-            e.stopPropagation()
-            window.removeEventListener("click", preventNextClick, true)
-        }
-
-        function onCapture(e) {
-            e.preventDefault()
-            e.stopPropagation()
-
-            // Remove both listeners immediately
-            window.removeEventListener("keydown", onCapture, true)
-            window.removeEventListener("mousedown", onCapture, true)
-
-            if (e.type === "mousedown") {
-                window.addEventListener("mouseup", preventNextMouseUp, true)
-                window.addEventListener("click", preventNextClick, true)
+    function cancelCapture() {
+        listening = false
+        window.removeEventListener('keydown',capture,true)
+        window.removeEventListener('mousedown',capture,true)
+        window.removeEventListener('blur',cancelCapture)
+        render()
+    }
+    function capture(event) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.repeat) return
+        cancelCapture()
+        if (event.code === 'Escape') return
+        if (event.type === 'mousedown') {
+            const suppress = e => {e.preventDefault(); e.stopPropagation()}
+            for (const type of ['click','auxclick','contextmenu','mouseup']) {
+                window.addEventListener(type,suppress,true)
+                setTimeout(() => window.removeEventListener(type,suppress,true),350)
             }
-
-            // ESC → xoá bind đã lưu của combo này
-            if (e.type === "keydown" && e.code === "Escape") {
-                const map = loadSignKeys()
-                delete map[chooseTb.value]
-                saveSignKeys(map)
-                refreshBindUI()  // UI revert về idle (không có bind)
-                return
-            }
-
-            pendingKey = resolveKeyName(e)
-            refreshBindUI()
         }
-
-        window.addEventListener("keydown", onCapture, true)
-        window.addEventListener("mousedown", onCapture, true)
+        const next = resolveKeyName(event)
+        if (!next || reserved.has(next)) return render('Phím này đã dành cho game hoặc dừng macro. Hãy chọn phím khác.',true)
+        if (next === key) return
+        key = next
+        return update()
     }
-
-    bindKeyBtn.addEventListener("click", () => {
-        // If already listening, ignore (will be captured by window listener)
-        if (bindKeyBtn.classList.contains("bind-key-listening")) return
-        startCapture()
-    })
-
-    // When user switches combo, reset pending key and refresh UI
-    chooseTb.addEventListener("change", () => {
-        pendingKey = null
-        refreshBindUI()
-    })
-
-    // Show bind UI on page load
-    refreshBindUI()
-
-    const runBtn = document.getElementById('runBtn')
-    let active = false
-    function setActive(value) {
-        active = value
-        runBtn.textContent = value ? '⏹ STOP' : '▶ RUN'
-        runBtn.classList.toggle('run-active', value)
-        for (const el of [chooseTb, fpsInput, saveBtn, bindKeyBtn]) el.disabled = value
+    function begin() {
+        if (busy || listening) return
+        listening = true
+        render()
+        window.addEventListener('keydown',capture,true)
+        window.addEventListener('mousedown',capture,true)
+        window.addEventListener('blur',cancelCapture)
     }
-
-    function save() {
-        if (!fpsInput.value || !fpsInput.reportValidity()) throw Error('FPS phải từ 1 đến 1000')
-        const map = loadSignKeys()
-        if (pendingKey !== null) map[chooseTb.value] = pendingKey
-        const customCombos = JSON.parse(localStorage.getItem('customCombos') || '[]')
-        saveSignKeys(map)
-        pendingKey = null
-        localStorage.setItem(STORAGE_KEY, chooseTb.value)
-        localStorage.setItem(FPS_STORAGE, fpsInput.value)
-        refreshBindUI()
-        return {comboSignKeys: map, FPS: Number(fpsInput.value), customCombos}
-    }
-
-    saveBtn.onclick = () => {
-        try { save(); showStatusBanner('Đã lưu cấu hình') }
-        catch (err) { showStatusBanner(err.message, true) }
-    }
-
-    window.macro?.onStop(error => {
-        setActive(false)
-        showStatusBanner(error || 'Đã dừng macro', Boolean(error))
-    })
-    runBtn.onclick = async () => {
-        runBtn.disabled = true
-        try {
-            if (active) {
-                await window.macro.stop()
-                setActive(false)
-            } else {
-                await window.macro.start(save())
-                setActive(true)
-                showStatusBanner('Đã bật. Giữ phím trong game để chạy. F12 để dừng.')
-            }
-        } catch (err) {
-            setActive(false)
-            showStatusBanner(err.message, true)
-        } finally {
-            runBtn.disabled = false
-        }
-    }
+    bind.addEventListener('click',begin)
+    edit.addEventListener('click',begin)
+    persist()
+    render()
 })

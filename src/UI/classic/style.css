@@ -261,3 +261,8 @@ small { text-align:center; color:#b8c6d6 }
     .main-content { gap:9px; padding-block:14px }
     .logo img { width:74px }
 }
+#changeKey { padding:6px 10px; border:1px solid #408780; border-radius:5px; background:#173534; color:#a1fff0; cursor:pointer; flex:1 }
+#changeKey:hover { background:#22504b }
+#comboStatus { color:#79edcf; max-width:440px; overflow-wrap:anywhere }
+#comboStatus.error { color:#ffab94 }
+#bindKeyBtn { text-align:center; min-height:33px }

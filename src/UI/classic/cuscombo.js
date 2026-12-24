@@ -23,16 +23,12 @@ const ACTION_BY_FUNCTION = new Map(
 );
 
 const CUSTOM_COMBOS_STORAGE = "customCombos";
-const SIGN_KEYS_STORAGE = "comboSignKeys";
-const FPS_STORAGE = "FPS";
 
 const state = {
     comboId: createId(),
     timeline: [],
-    hotkey: null,
     selectedTimelineIndex: null,
     drag: null,
-    capturingHotkey: false
 };
 
 const elements = {};
@@ -45,8 +41,6 @@ document.addEventListener("DOMContentLoaded", () => {
         timelineEmpty: document.getElementById("timelineEmpty"),
         timelineCount: document.getElementById("timelineCount"),
         comboName: document.getElementById("comboName"),
-        hotkeyCapture: document.getElementById("hotkeyCapture"),
-        clearHotkey: document.getElementById("clearHotkey"),
         pythonPreview: document.getElementById("pythonPreview"),
         saveButton: document.getElementById("saveCombo"),
         newComboButton: document.getElementById("newComboButton"),
@@ -56,7 +50,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     renderPalette();
     renderTimeline();
-    updateHotkeyUI();
     updateSavedCount();
     bindEvents();
 
@@ -73,13 +66,10 @@ function bindEvents() {
     elements.timeline.addEventListener("dragend", clearDragState);
     elements.timeline.addEventListener("click", onTimelineClick);
 
-    elements.hotkeyCapture.addEventListener("click", startHotkeyCapture);
-    elements.clearHotkey.addEventListener("click", clearHotkey);
     elements.newComboButton.addEventListener("click", createNewCombo);
     elements.saveButton.addEventListener("click", saveCombo);
 
     window.addEventListener("keydown", (event) => {
-        if (state.capturingHotkey) return;
         if (event.key !== "Delete" || isTypingInControl(event)) return;
         removeSelectedTimelineItem();
     });
@@ -308,138 +298,6 @@ function removeTimelineItem(index) {
     renderTimeline();
 }
 
-function startHotkeyCapture() {
-    if (state.capturingHotkey) return;
-    state.capturingHotkey = true;
-    updateHotkeyUI();
-    window.addEventListener("keydown", captureKeyboardHotkey, true);
-    window.addEventListener("mousedown", captureMouseHotkey, true);
-}
-
-function captureKeyboardHotkey(event) {
-    if (event.repeat) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.key === "Escape") {
-        stopHotkeyCapture();
-        return;
-    }
-
-    state.hotkey = normaliseKeyboardHotkey(event);
-    stopHotkeyCapture();
-}
-
-function captureMouseHotkey(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    const mouseMap = { 0: "left", 1: "middle", 2: "right" };
-    state.hotkey = mouseMap[event.button] ?? `mouse_${event.button}`;
-
-    const preventNextMouseUp = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.removeEventListener("mouseup", preventNextMouseUp, true);
-    };
-    const preventNextClick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.removeEventListener("click", preventNextClick, true);
-    };
-    window.addEventListener("mouseup", preventNextMouseUp, true);
-    window.addEventListener("click", preventNextClick, true);
-
-    stopHotkeyCapture();
-}
-
-function stopHotkeyCapture() {
-    state.capturingHotkey = false;
-    window.removeEventListener("keydown", captureKeyboardHotkey, true);
-    window.removeEventListener("mousedown", captureMouseHotkey, true);
-    updateHotkeyUI();
-}
-
-function clearHotkey() {
-    state.hotkey = null;
-    stopHotkeyCapture();
-}
-
-function normaliseKeyboardHotkey(event) {
-    const codeMap = {
-        ShiftLeft: "shift",
-        ShiftRight: "shift_r",
-        ControlLeft: "ctrl",
-        ControlRight: "ctrl_r",
-        AltLeft: "alt",
-        AltRight: "alt_gr",
-        MetaLeft: "cmd",
-        MetaRight: "cmd_r",
-        CapsLock: "caps_lock",
-        NumLock: "num_lock",
-        ScrollLock: "scroll_lock",
-        Space: "space",
-        Enter: "enter",
-        Backspace: "backspace",
-        Tab: "tab",
-        Delete: "delete",
-        Insert: "insert",
-        Escape: "esc",
-        Home: "home",
-        End: "end",
-        PageUp: "page_up",
-        PageDown: "page_down",
-        ArrowUp: "up",
-        ArrowDown: "down",
-        ArrowLeft: "arrow_left",
-        ArrowRight: "arrow_right",
-        PrintScreen: "print_screen",
-        Pause: "pause"
-    };
-
-    if (codeMap[event.code]) return codeMap[event.code];
-    if (/^F\d{1,2}$/.test(event.code)) return event.code.toLowerCase();
-    if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
-    if (/^Digit\d$/.test(event.code)) return event.code.slice(5);
-    if (/^Numpad\d$/.test(event.code)) return event.code.slice(6);
-    return event.key.length === 1 ? event.key.toLowerCase() : event.code.toLowerCase();
-}
-
-function updateHotkeyUI() {
-    const { hotkeyCapture } = elements;
-    hotkeyCapture.classList.toggle("is-listening", state.capturingHotkey);
-    hotkeyCapture.classList.toggle("is-set", Boolean(state.hotkey));
-
-    if (state.capturingHotkey) {
-        hotkeyCapture.textContent = "Nhấn phím hoặc nút chuột… Esc để hủy";
-    } else if (state.hotkey) {
-        hotkeyCapture.textContent = hotkeyLabel(state.hotkey);
-    } else {
-        hotkeyCapture.textContent = "Nhấn để gán phím hoặc nút chuột";
-    }
-}
-
-function hotkeyLabel(hotkey) {
-    const labels = {
-        shift: "Shift",
-        shift_r: "Right Shift",
-        ctrl: "Ctrl",
-        ctrl_r: "Right Ctrl",
-        alt: "Alt",
-        alt_gr: "Right Alt",
-        caps_lock: "CapsLock",
-        num_lock: "NumLock",
-        scroll_lock: "ScrollLock",
-        space: "Space",
-        enter: "Enter",
-        esc: "Esc",
-        delete: "Delete"
-    };
-    if (labels[hotkey]) return labels[hotkey];
-    if (/^f\d+$/.test(hotkey)) return hotkey.toUpperCase();
-    if (/^mouse_\d+$/.test(hotkey)) return `Mouse${hotkey.slice(6)}`;
-    if (/^mouse\d+$/.test(hotkey)) return `Mouse${hotkey.slice(5)}`;
-    return hotkey.length === 1 ? hotkey.toUpperCase() : hotkey;
-}
-
 function buildPythonSequence(timeline) {
     return timeline.flatMap((pythonFunction, index) => (
         index === timeline.length - 1
@@ -471,7 +329,6 @@ async function saveCombo() {
     const combo = {
         id: state.comboId,
         name,
-        hotkey: state.hotkey,
         timeline: [...state.timeline],
         pythonSequence: buildPythonSequence(state.timeline)
     };
@@ -483,16 +340,14 @@ async function saveCombo() {
     localStorage.setItem(CUSTOM_COMBOS_STORAGE, JSON.stringify(customCombos));
     updateSavedCount();
 
-    showStatus("Đã lưu combo.", "success");
+    showStatus("Đã lưu. Chọn combo ở trang Combo chính để chạy.", "success");
 }
 
 function createNewCombo() {
     state.comboId = createId();
     state.timeline = [];
-    state.hotkey = null;
     state.selectedTimelineIndex = null;
     elements.comboName.value = "";
-    updateHotkeyUI();
     renderTimeline();
     showStatus("Sẵn sàng tạo Combo mới.");
     elements.comboName.focus();
@@ -542,10 +397,8 @@ async function loadComboForEdit(id) {
 
     state.comboId = combo.id;
     state.timeline = [...(combo.timeline || [])];
-    state.hotkey = combo.hotkey || null;
     state.selectedTimelineIndex = null;
     elements.comboName.value = combo.name || "";
-    updateHotkeyUI();
     renderTimeline();
     showStatus(`Đang chỉnh sửa: ${combo.name}`);
 }
