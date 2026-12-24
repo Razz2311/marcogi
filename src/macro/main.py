@@ -8,7 +8,7 @@ if __name__ == '__main__' and sys.argv[1:] == ['--fps']:
     fps_monitor.run()
     sys.exit(0)
 
-from pynput import keyboard, mouse
+import ctypes
 from core import runtime as rt
 
 
@@ -39,30 +39,96 @@ def configure(config):
         raise ValueError("Phím trùng hoặc không hỗ trợ. Hãy thử F6, F7 hoặc nút hông chuột.")
 
 
+def trigger_vk(key):
+    """Resolve only the configured trigger. Use the actual binding object."""
+    from pynput.mouse import Button
+    for button, code in ((Button.middle, 4), (Button.x1, 5), (Button.x2, 6)):
+        if key == button:
+            return code
+    char = getattr(key, "char", None)
+    if char and char.isascii() and char.isalnum():
+        return ord(char.upper())
+    vk = getattr(getattr(key, "value", key), "vk", None)
+    if isinstance(vk, int) and 0 < vk < 255:
+        return vk
+    if char and len(char) == 1:
+        scan = ctypes.windll.user32.VkKeyScanW
+        scan.argtypes = [ctypes.c_wchar]
+        scan.restype = ctypes.c_short
+        result = scan(char)
+        if result != -1 and not result & 0xff00:
+            return result
+    raise ValueError("Không nhận diện được phím. Thử F6 hoặc nút hông chuột.")
+
+
+def report(message):
+    print(json.dumps({"status": message}), flush=True)
+
+
+def monitor(key, vk, down, notify):
+    held = False
+    pending = False
+    focused = False
+    count = 0
+    while not rt.shutdown.wait(.01):
+        if down(0x7B):  # F12 also works after switching windows.
+            rt.shutdown.set()
+            break
+        if rt.worker_error:
+            raise RuntimeError(rt.worker_error)
+        game = rt.is_game_foreground()
+        if game != focused:
+            focused = game
+            if game:
+                notify("Đã nhận Genshin · Đang chờ phím")
+            else:
+                rt.cancel()
+                notify("Đã rời game · Đã nhận phím " + str(count) + " lần")
+        if not game:
+            held = pending = False
+            continue
+        now = down(vk)
+        if now and not held:
+            pending = True
+        if not now and held:
+            rt.on_release(key)
+            pending = False
+        held = now
+        if pending and not (rt.current and rt.current.is_alive()):
+            rt.on_press(key)
+            if key in rt.pressed:
+                pending = False
+                count += 1
+                notify("Đã kích hoạt combo " + str(count) + " lần")
+
+
 def main():
     configure(json.loads(sys.stdin.buffer.readline()))
+    if len(rt.active_bindings) != 1:
+        raise ValueError("Chỉ chọn một combo cho phím chung.")
+    key = next(iter(rt.active_bindings))
+    vk = trigger_vk(key)
+    read_key = ctypes.windll.user32.GetAsyncKeyState
+    read_key.argtypes = [ctypes.c_int]
+    read_key.restype = ctypes.c_short
     rt.install_guards()
-    with keyboard.Listener(on_press=rt.on_press, on_release=rt.on_release) as kb, \
-            mouse.Listener(on_click=rt.on_click) as ms:
+    rt.run_enabled = True
+
+    def wait_for_stop():
         try:
-            rt.run_enabled = True
-            print('READY', flush=True)
-            def wait_for_stop():
-                try:
-                    sys.stdin.buffer.read(1)
-                finally:
-                    rt.shutdown.set()
-            threading.Thread(target=wait_for_stop, daemon=True).start()
-            while not rt.shutdown.wait(.025):
-                if not kb.is_alive() or not ms.is_alive():
-                    raise RuntimeError("Mất kết nối bàn phím hoặc chuột.")
-                if rt.pressed and not rt.is_game_foreground():
-                    rt.cancel()
+            sys.stdin.buffer.read(1)
         finally:
-            rt.run_enabled = False
-            rt.cancel()
-            if rt.current:
-                rt.current.join(timeout=1)
+            rt.shutdown.set()
+
+    threading.Thread(target=wait_for_stop, daemon=True).start()
+    print("READY", flush=True)
+    try:
+        monitor(key, vk, lambda code: bool(read_key(code) & 0x8000), report)
+    finally:
+        rt.run_enabled = False
+        rt.cancel()
+        if rt.current:
+            rt.current.join(timeout=1)
 
 
 if __name__ == "__main__":

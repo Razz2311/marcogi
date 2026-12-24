@@ -562,8 +562,12 @@ def apply_all_bindings(sign_keys_map, custom_combos=None):
 
 # ── Worker thread ─────────────────────────────────────────────────────────────
 
+worker_error = ""
+
+
 def worker(key):
     """Thread thực thi macro. Crash recovery: reset running_states khi có lỗi."""
+    global worker_error
     _thread_local.bind_key = key
     log_debug(f"Worker thread started for key: {key}")
 
@@ -579,7 +583,10 @@ def worker(key):
                 fn(FPSinput)
                 time.sleep(.005)
                 log_debug(f"Worker: finished {fn.__name__}")
+            except Cancelled:
+                break
             except Exception as e:
+                worker_error = f"Lỗi chạy combo ({type(e).__name__}): {e}"
                 import traceback
                 log_debug(f"Worker Exception running {fn.__name__}: {e}")
                 log_debug(traceback.format_exc())

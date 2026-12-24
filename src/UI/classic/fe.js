@@ -55,14 +55,19 @@ document.addEventListener('DOMContentLoaded', () => {
     let version = 0
     window.addEventListener('pagehide', () => { leaving = true })
 
+    const displayKey = () => ({
+        mouse_3: 'Mouse 4 (X1)', mouse_4: 'Mouse 5 (X2)',
+        x1:'Mouse 4 (X1)', x2:'Mouse 5 (X2)', middle:'Chuột giữa'
+    })[key] || key.toUpperCase()
+
     function render(message='', error=false) {
-        bind.textContent = listening ? 'Nhấn phím mới · Esc hủy' : key.toUpperCase()
+        bind.textContent = listening ? 'Nhấn phím mới · Esc hủy' : displayKey()
         bind.classList.toggle('bind-key-listening',listening)
         bind.classList.toggle('bind-key-captured',!listening)
         run.classList.toggle('run-active',active)
         run.textContent = busy ? 'Đang áp dụng…' : active ? '⏹ STOP' : '▶ RUN'
         for (const el of [select,bind,edit,run,fps]) el.disabled = busy
-        status.textContent = message || (key.toUpperCase() + ' → ' + labels.get(select.value))
+        status.textContent = message || ((active ? 'Đang chờ · ' : 'Chưa bật · ') + displayKey() + ' → ' + labels.get(select.value))
         status.classList.toggle('error',error)
     }
     function persist() {
@@ -84,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (busy || leaving) return
         busy = true
         let failure = ''
-        render()
+        render(wantRun ? 'Đang khởi động macro…' : 'Đang dừng…')
         try {
             if (active) {
                 await window.macro.stop()
@@ -96,12 +101,15 @@ document.addEventListener('DOMContentLoaded', () => {
             active = version === startedAt
         } catch (err) {
             active = false
-            failure = err.message
+            failure = 'Lỗi macro · ' + (err.message || String(err))
         } finally {
             busy = false
             render(failure,Boolean(failure))
         }
     }
+    window.macro?.onStatus?.(message => {
+        if (!listening && !busy && active) status.textContent = displayKey() + ' · ' + message
+    })
     window.macro?.onStop(error => {
         version++
         active = false
@@ -210,7 +218,11 @@ document.addEventListener('DOMContentLoaded', () => {
         cancelCapture()
         if (event.code === 'Escape') return
         if (event.type === 'mousedown') {
-            const suppress = e => {e.preventDefault(); e.stopPropagation()}
+            const suppress = e => {
+                if (e.button !== event.button) return
+                e.preventDefault()
+                e.stopPropagation()
+            }
             for (const type of ['click','auxclick','contextmenu','mouseup']) {
                 window.addEventListener(type,suppress,true)
                 setTimeout(() => window.removeEventListener(type,suppress,true),350)
@@ -218,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const next = resolveKeyName(event)
         if (!next || reserved.has(next)) return render('Phím này đã dành cho game hoặc dừng macro. Hãy chọn phím khác.',true)
-        if (next === key) return
+        if (next === key) return render('Đã nhận ' + displayKey())
         key = next
         return update()
     }

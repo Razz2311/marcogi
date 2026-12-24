@@ -16,7 +16,7 @@ async function page(file) {
     let config, onStop
     const window = {...element(),location:{search:''},macro:{
         start:async c=>{assert(!config);config=c},
-        stop:async()=>{config=null;onStop('')},onStop:fn=>{onStop=fn}}}
+        stop:async()=>{config=null;onStop('')},onStatus:fn=>{window.statusEvent=fn},onStop:fn=>{onStop=fn}}}
     const ctx = vm.createContext({window,document,localStorage,URLSearchParams,setTimeout:noop})
     vm.runInContext(fs.readFileSync('src/UI/classic/'+file+'.js','utf8'),ctx)
     await document.events.DOMContentLoaded()
@@ -43,8 +43,11 @@ async function test(){
     storage.set('customCombos',JSON.stringify(custom))
     const home=await page('fe'), ui=home.ids
     assert.equal(ui.chooseTb.children.length,6)
-    assert.equal(ui.bindKeyBtn.textContent,'MOUSE_4')
+    assert.equal(ui.bindKeyBtn.textContent,'Mouse 5 (X2)')
     await ui.runBtn.onclick()
+    assert(ui.runBtn.textContent.includes('STOP'))
+    home.window.statusEvent('Đã nhận phím 1 lần')
+    assert(ui.comboStatus.textContent.includes('Đã nhận phím 1 lần'))
     assert.deepEqual(home.config().comboSignKeys,{[second]:'mouse_4'})
     assert.equal(home.config().customCombos.length,0)
     ui.chooseTb.value=first
@@ -68,21 +71,28 @@ async function test(){
     assert.equal(home.config().customCombos[0].hotkey,'f7')
     ui.bindKeyBtn.events.click()
     await home.window.events.mousedown({type:'mousedown',button:3,preventDefault:noop,stopPropagation:noop})
+    let blocked = false
+    home.window.events.click({button:0,preventDefault(){blocked=true},stopPropagation:noop})
+    assert(!blocked)
     assert.equal(home.config().customCombos[0].hotkey,'mouse_3')
     assert.equal(JSON.parse(storage.get('customCombos'))[0].hotkey,'f8')
     await ui.runBtn.onclick()
     assert.equal(home.config(),null)
     const again=await page('fe')
     assert.equal(again.ids.chooseTb.value,'custom:'+id)
-    assert.equal(again.ids.bindKeyBtn.textContent,'MOUSE_3')
+    assert.equal(again.ids.bindKeyBtn.textContent,'Mouse 4 (X1)')
     assert(!again.config())
+    again.window.macro.start = async () => {throw Error('backend failed')}
+    await again.ids.runBtn.onclick()
+    assert(again.ids.runBtn.textContent.includes('RUN'))
+    assert(again.ids.comboStatus.textContent.includes('backend failed'))
     const manage=await page('manage')
     manage.ctx.openDeleteModal(id,'Edited')
     await manage.ctx.confirmDeleteCombo()
     assert.equal(storage.get('customCombos'),'[]')
     const afterDelete=await page('fe')
     assert.equal(afterDelete.ids.chooseTb.value,first)
-    assert.equal(afterDelete.ids.bindKeyBtn.textContent,'MOUSE_3')
+    assert.equal(afterDelete.ids.bindKeyBtn.textContent,'Mouse 4 (X1)')
     storage.clear()
     assert.equal((await page('fe')).ids.bindKeyBtn.textContent,'F6')
     console.log('Shared key, live switch, migration, custom CRUD and reload OK')

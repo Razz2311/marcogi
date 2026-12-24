@@ -87,7 +87,12 @@ ipcMain.handle('macro-start', async (event, config) => {
                 clearTimeout(timer)
                 resolve(true)
             } else {
-                try { error = JSON.parse(line).error } catch { logE(line) }
+                try {
+                    const msg = JSON.parse(line)
+                    if (typeof msg.error === 'string') error = msg.error
+                    if (typeof msg.status === 'string' && backend === child && mainWin && !mainWin.isDestroyed())
+                        mainWin.webContents.send('macro-status', msg.status)
+                } catch { logE(line) }
             }
         })
         child.once('close', code => {

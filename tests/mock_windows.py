@@ -60,3 +60,29 @@ for key in ("f12", "left", "mouse_3"):
         continue
     raise AssertionError(key)
 print("Custom, focus, emergency stop and duplicate checks OK")
+
+from main import monitor, trigger_vk
+assert trigger_vk(NS(value=NS(vk=117))) == 117
+assert trigger_vk(NS(char='r')) == ord('R')
+for name, code in [('mouse_3', 5), ('mouse_4', 6), ('f6', 117)]:
+    rt.shutdown.clear()
+    rt.cancel()
+    events.clear()
+    configure(dict(FPS=60, comboSignKeys={next(iter(rt.COMBO_MAP)):name}, customCombos=[]))
+    key = next(iter(rt.active_bindings))
+    if name != 'f6':
+        assert trigger_vk(key) == code
+    messages = []
+    start = time.monotonic()
+    def down(vk):
+        elapsed = time.monotonic() - start
+        if vk == 123:
+            return elapsed > .45
+        assert vk == code
+        return elapsed < .15
+    rt.is_game_foreground = lambda: time.monotonic() - start < .32
+    monitor(key, code, down, messages.append)
+    rt.current.join(2)
+    assert events and not rt.current.is_alive() and not rt.pressed
+    assert '1 lần' in messages[-1] and rt.shutdown.is_set(), messages
+    print('OK', name, messages)
