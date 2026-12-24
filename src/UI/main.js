@@ -2,11 +2,6 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
-// ── Win10 / older GPU compatibility flags ─────────────────────────────────────
-app.commandLine.appendSwitch('disable-gpu-sandbox');
-app.commandLine.appendSwitch('disable-software-rasterizer');
-app.commandLine.appendSwitch('ignore-gpu-blocklist');
-app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder');
 
 let mainWin = null;
 
@@ -48,6 +43,7 @@ function showMainWindow() {
         mainWin.restore();
     }
     if (!mainWin.isVisible()) {
+        if (app.isPackaged) mainWin.setTitle('Cryss · EXE 02')
         mainWin.show();
     }
     mainWin.focus();
@@ -60,41 +56,67 @@ app.on('second-instance', () => {
     showMainWindow();
 });
 
-// ── Backend & IPC đã bị vô hiệu hoá ───────────────────────────────────────────
-const DISABLED_RESPONSE = { ok: false, error: 'Ứng dụng ngưng hỗ trợ macro' };
-
-function startPython() {
-    logE('Backend đã bị vô hiệu hoá: Ứng dụng ngưng hỗ trợ macro.');
-}
+const { spawn } = require('node:child_process')
+const { createInterface } = require('node:readline')
+let backend = null
 
 function stopPython() {
-    return Promise.resolve();
+    const child = backend
+    if (!child) return Promise.resolve()
+    child.stdin.end()
+    return new Promise(resolve => child.once('close', resolve))
 }
 
-ipcMain.handle('get-unlocker-config', async () => DISABLED_RESPONSE);
-ipcMain.handle('save-unlocker-config', async () => DISABLED_RESPONSE);
-ipcMain.handle('launch-game', async () => DISABLED_RESPONSE);
-ipcMain.handle('select-game-path', async () => null);
-ipcMain.handle('select-banner-image', async () => null);
-ipcMain.handle('get-app-version', async () => {
-    try {
-        const versionPath = path.join(__dirname, 'version.json');
-        if (fs.existsSync(versionPath)) {
-            const data = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
-            return data.version || '1.2.3';
-        }
-    } catch {}
-    return '1.2.3';
-});
-ipcMain.handle('check-for-update', async () => ({ hasUpdate: false }));
-ipcMain.handle('start-update-download', async () => DISABLED_RESPONSE);
-ipcMain.handle('cancel-update-download', async () => DISABLED_RESPONSE);
-ipcMain.handle('apply-update-and-restart', async () => DISABLED_RESPONSE);
-ipcMain.handle('get-update-state', async () => ({ state: 'IDLE', updateInfo: null, stats: {} }));
-ipcMain.handle('open-external-url', async () => DISABLED_RESPONSE);
-ipcMain.handle('quit-app', async () => {
-    app.quit();
-});
+ipcMain.handle('macro-stop', stopPython)
+ipcMain.handle('macro-start', async (event, config) => {
+    if (event.sender !== mainWin.webContents || backend) throw Error('Phiên đang chạy')
+    if (process.platform !== 'win32') throw Error('Bản giao diện này cần Windows')
+    const command = app.isPackaged ? path.join(process.resourcesPath, 'macro', 'Macro.exe') : 'python'
+    const args = app.isPackaged ? [] : ['-u', path.join(__dirname, '../macro/main.py')]
+    logE('RUN ' + command)
+    if (app.isPackaged && !fs.existsSync(command)) {
+        logE('Missing ' + command)
+        throw Error('Thiếu ' + command + '. Hãy đóng gói lại toàn bộ ứng dụng.')
+    }
+    const child = backend = spawn(command, args, {
+        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+        cwd: app.isPackaged ? path.dirname(command) : undefined
+    })
+    let error = ''
+    child.stderr.on('data', data => { error = (error + data.toString()).slice(-800) })
+    child.on('error', err => { error = err.message })
+    child.stdin.on('error', err => { error = err.message })
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            error = 'Python khởi động quá lâu'
+            child.kill()
+        }, 30000)
+        createInterface({ input: child.stdout }).on('line', line => {
+            if (line === 'READY') {
+                clearTimeout(timer)
+                logE('Macro READY')
+                resolve(true)
+            } else {
+                try {
+                    const msg = JSON.parse(line)
+                    if (typeof msg.error === 'string') error = msg.error
+                    if (typeof msg.status === 'string' && backend === child && mainWin && !mainWin.isDestroyed())
+                        mainWin.webContents.send('macro-status', msg.status)
+                } catch { logE(line) }
+            }
+        })
+        child.once('close', code => {
+            clearTimeout(timer)
+            backend = null
+            if (code && !error) error = 'Python đã thoát với mã ' + code
+            logE('Macro exit ' + code + ' ' + error)
+            reject(Error(error || 'Đã dừng'))
+            if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('macro-ended', error)
+        })
+        child.stdin.write(JSON.stringify(config) + '\n')
+    })
+})
+app.on('before-quit', stopPython)
 
 async function createWindow() {
     mainWin = new BrowserWindow({
@@ -106,15 +128,21 @@ async function createWindow() {
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
-            sandbox: false,
+            sandbox: true,
             preload: path.join(__dirname, 'preload.js')
         }
     });
 
-    mainWin.loadFile('db.html');
+    mainWin.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+    mainWin.webContents.on('did-start-navigation', stopPython)
+    mainWin.webContents.on('render-process-gone', stopPython)
+    mainWin.on('closed', stopPython)
+    if (process.platform === 'win32') require('./classic/overlay')(mainWin, logE)
+    mainWin.loadFile('classic/index.html');
     mainWin.removeMenu();
 
     mainWin.once('ready-to-show', () => {
+        if (app.isPackaged) mainWin.setTitle('Cryss · EXE 02')
         mainWin.show();
     });
 
@@ -140,7 +168,7 @@ async function createWindow() {
 app.whenReady().then(async () => {
     ensureLogDir();
     logE(`Log file: ${LOG_FILE}`);
-    startPython();
+
     await createWindow();
 
     app.on('activate', () => {

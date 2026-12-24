@@ -33,6 +33,7 @@ if _IS_WIN:
     _user32.GetForegroundWindow.restype = wintypes.HWND
     _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND,
                                                  ctypes.POINTER(wintypes.DWORD)]
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     _kernel32.OpenProcess.restype = wintypes.HANDLE
     _kernel32.QueryFullProcessImageNameW.argtypes = [
         wintypes.HANDLE, wintypes.DWORD,
@@ -40,6 +41,35 @@ if _IS_WIN:
     ]
 
     _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def _snapshot_name(pid):
+    """Fallback when Windows denies the image-path query for a foreground PID."""
+    class Entry(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD),
+                    ('pid', wintypes.DWORD), ('heap', ctypes.c_size_t),
+                    ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
+                    ('parent', wintypes.DWORD), ('priority', wintypes.LONG),
+                    ('flags', wintypes.DWORD), ('name', wintypes.WCHAR * 260)]
+
+    snapshot = _kernel32.CreateToolhelp32Snapshot
+    snapshot.restype = wintypes.HANDLE
+    handle = snapshot(2, 0)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return ""
+    try:
+        entry = Entry()
+        entry.size = ctypes.sizeof(entry)
+        first, following = _kernel32.Process32FirstW, _kernel32.Process32NextW
+        first.argtypes = following.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+        ok = first(handle, ctypes.byref(entry))
+        while ok:
+            if entry.pid == pid:
+                return entry.name.lower()
+            ok = following(handle, ctypes.byref(entry))
+        return ""
+    finally:
+        _kernel32.CloseHandle(handle)
 
 
 def _query_foreground_exe():
@@ -57,14 +87,13 @@ def _query_foreground_exe():
         _PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value
     )
     if not handle:
-        # Tiến trình quyền cao hơn / đã thoát -> coi như không phải game
-        return ""
+        return _snapshot_name(pid.value)
     try:
         buf = ctypes.create_unicode_buffer(32768)
         size = wintypes.DWORD(len(buf))
         if not _kernel32.QueryFullProcessImageNameW(handle, 0, buf,
                                                     ctypes.byref(size)):
-            return ""
+            return _snapshot_name(pid.value)
         return os.path.basename(buf.value).lower()
     finally:
         _kernel32.CloseHandle(handle)

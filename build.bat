@@ -1,36 +1,11 @@
 @echo off
-setlocal EnableDelayedExpansion
-
-echo ===================================
-echo   Building Skirk Macro App (Cryss)
-echo   (Backend Disabled Mode)
-echo ===================================
-
-echo.
-echo [1/1] Building Electron UI...
-
-cd src\UI
-
-REM Remove previous Electron output
-if exist "..\..\build\app" rmdir /s /q "..\..\build\app"
-
-call pnpm package:win
-
-if %errorlevel% neq 0 (
-    echo.
-    echo [ERROR] Failed to build Electron UI!
-    pause
-    exit /b %errorlevel%
-)
-
-cd ..\..
-
-echo.
-echo ===================================
-echo   BUILD SUCCESSFUL!
-echo ===================================
-echo.
-echo Electron app:
-echo   build\app\win-unpacked\Cryss.exe
-echo.
-pause
+setlocal
+cd /d "%~dp0" || exit /b 1
+set "PY=python"
+if not defined VIRTUAL_ENV if exist ".venv\Scripts\python.exe" set "PY=%CD%\.venv\Scripts\python.exe"
+"%PY%" -c "import sys, PyInstaller, pynput; print('Building with',sys.executable)" || exit /b 1
+"%PY%" -m PyInstaller --clean --noconfirm --onedir --console --name Macro --distpath build\dist --workpath build\tmp --specpath build --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 --hidden-import pynput._util.win32 --hidden-import fps_monitor src\macro\main.py || exit /b 1
+copy /Y src\macro\mavuika.json build\dist\Macro\mavuika.json || exit /b 1
+call pnpm.cmd --dir src\UI package:win || exit /b 1
+"%PY%" verify_package.py || exit /b 1
+echo Build OK: "%CD%\build\app\win-unpacked\Cryss.exe"
