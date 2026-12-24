@@ -30,20 +30,37 @@ function start(log, onExit) {
         resolve()
         onExit()
     }))
+    let lastFailure = -Infinity
+    const validPoint = n => Number.isFinite(n) && Math.abs(n) <= 2147483647
     createInterface({input:child.stdout}).on('line', line => {
         if (!ready || hud.isDestroyed()) return
         let data
         try {data=JSON.parse(line)} catch {return}
         if (!Array.isArray(data)) return hide()
         const [x,y,value]=data
-        const pos=screen.screenToDipPoint({x,y})
-        const left=pos.x+16, top=pos.y-51
-        const [oldX,oldY]=hud.getPosition()
-        if (oldX!==left || oldY!==top) hud.setPosition(left,top,false)
-        if (previous!==value) hud.webContents.send('fps',value)
-        previous=value
-        updated=Date.now()
-        if (!hud.isVisible()) hud.showInactive()
+        if (![x,y].every(validPoint) || typeof value !== 'string') return hide()
+        try {
+            // Fractional Windows DPI scales can produce non-integer DIP coordinates.
+            const pos = screen.screenToDipPoint({x:Math.round(x),y:Math.round(y)})
+            if (!pos || ![pos.x,pos.y].every(validPoint)) return hide()
+            const left = Math.round(pos.x + 16)
+            const top = Math.round(pos.y - 51)
+            if (![left,top].every(validPoint)) return hide()
+            const [oldX,oldY] = hud.getPosition()
+            if (oldX !== left || oldY !== top) {
+                hud.setBounds({x:left, y:top, width:128, height:36})
+            }
+            if (previous !== value) hud.webContents.send('fps',value)
+            previous = value
+            updated = Date.now()
+            if (!hud.isVisible()) hud.showInactive()
+        } catch (error) {
+            hide()
+            if (Date.now() - lastFailure >= 5000) {
+                lastFailure = Date.now()
+                log('FPS overlay: ' + error.message)
+            }
+        }
     })
     return function stop() {
         clearInterval(timeout)

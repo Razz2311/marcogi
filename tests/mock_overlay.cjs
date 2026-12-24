@@ -21,7 +21,11 @@ class BrowserWindow {
     setIgnoreMouseEvents(pass) { this.pass=pass }
     loadFile() { this.webContents.emit('did-finish-load') }
     getPosition() { return [0,0] }
-    setPosition(x,y) { this.pos=[x,y] }
+    setBounds({x,y,width,height}) {
+        if (this.fail) throw Error('simulated display change')
+        assert([x,y,width,height].every(Number.isInteger))
+        this.pos=[x,y]
+    }
     isVisible() { return this.visible }
     showInactive() { this.visible=true }
     hide() { this.visible=false }
@@ -57,6 +61,22 @@ async function test() {
     assert((await get()).enabled)
     child.stdout.emit('line','[-1920,1079,"60"]')
     assert(hud.visible&&hud.pass);assert.deepEqual(hud.pos,[-1904,1028])
+    const screen=mocks.electron.screen
+    screen.screenToDipPoint=({x,y})=>({x:x/1.25,y:y/1.25})
+    child.stdout.emit('line','[-1919,1079,"60"]')
+    assert.deepEqual(hud.pos,[-1519,812])
+    child.stdout.emit('line','[null,1079,"60"]')
+    assert(!hud.visible)
+    screen.screenToDipPoint=()=>({x:0,y:NaN})
+    child.stdout.emit('line','[0,1079,"60"]')
+    assert(!hud.visible)
+    screen.screenToDipPoint=p=>p
+    hud.fail=true
+    child.stdout.emit('line','[0,1079,"60"]')
+    assert(!hud.visible)
+    hud.fail=false
+    child.stdout.emit('line','[0,1079,"60"]')
+    assert(hud.visible)
     child.stdout.emit('line','null');assert(!hud.visible)
     child.stdout.emit('line','[0,1079,"60"]')
     assert(!(await set(false)).enabled)

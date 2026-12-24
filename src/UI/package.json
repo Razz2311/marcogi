@@ -25,7 +25,7 @@
       ],
       "requestedExecutionLevel": "asInvoker",
       "executableName": "Cryss",
-      "icon": "icon.png",
+      "icon": "cryss.ico",
       "extraResources": [
         {
           "from": "../../build/dist/Macro",
