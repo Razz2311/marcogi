@@ -215,3 +215,49 @@ body {
 .logo img { width: 108px }
 .main-content { padding: 22px 16px; gap: 12px }
 small { text-align:center; color:#b8c6d6 }
+
+/* The display switch is independent of macro timing and RUN. */
+.fps-toggle {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    width:320px;
+    padding:9px 12px;
+    border:1px solid #304947;
+    border-radius:9px;
+    background:#142728;
+    cursor:pointer;
+    color:#edf7f4;
+    font-size:14px;
+    font-weight:600;
+}
+.fps-toggle small { display:block; text-align:left; font-size:11px; font-weight:400; margin-top:3px }
+#fpsVisible {
+    appearance:none;
+    flex:none;
+    width:42px;
+    height:24px;
+    padding:3px;
+    border:0;
+    background:#536167;
+    cursor:pointer;
+    border-radius:20px;
+    margin:0;
+}
+#fpsVisible::before {
+    content:"";
+    display:block;
+    width:18px;
+    height:18px;
+    background:white;
+    border-radius:50%;
+    transition:transform .15s;
+}
+#fpsVisible:checked { background:#0ba699 }
+#fpsVisible:checked::before { transform:translateX(18px) }
+#fpsVisible:focus-visible { outline:2px solid #75f6dc; outline-offset:3px }
+#fpsVisible:disabled { opacity:.55; cursor:wait }
+@media(max-height:680px) {
+    .main-content { gap:9px; padding-block:14px }
+    .logo img { width:74px }
+}

@@ -121,6 +121,7 @@ async function createWindow() {
     mainWin.webContents.on('did-start-navigation', stopPython)
     mainWin.webContents.on('render-process-gone', stopPython)
     mainWin.on('closed', stopPython)
+    if (process.platform === 'win32') require('./classic/overlay')(mainWin, logE)
     mainWin.loadFile('classic/index.html');
     mainWin.removeMenu();
 
@@ -152,7 +153,6 @@ app.whenReady().then(async () => {
     logE(`Log file: ${LOG_FILE}`);
 
     await createWindow();
-    if (process.platform === 'win32') require('./classic/overlay')(mainWin, logE)
 
     app.on('activate', () => {
         if (mainWin && !mainWin.isDestroyed()) {

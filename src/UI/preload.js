@@ -4,3 +4,9 @@ contextBridge.exposeInMainWorld('macro', {
     stop: () => ipcRenderer.invoke('macro-stop'),
     onStop: fn => ipcRenderer.on('macro-ended', (_, message) => fn(message))
 })
+
+contextBridge.exposeInMainWorld('fpsOverlay', {
+    get: () => ipcRenderer.invoke('fps-get'),
+    set: enabled => ipcRenderer.invoke('fps-set', enabled),
+    onChange: fn => ipcRenderer.on('fps-state', (_, state) => fn(state))
+})
