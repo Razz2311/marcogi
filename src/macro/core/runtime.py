@@ -488,6 +488,8 @@ def build_custom_combo_fn(name, python_sequence):
 def parse_input(name):
     """Chuyển chuỗi tên phím → pynput key/button object."""
     log_debug(f"parse_input: {name}")
+    if name in ("arrow_left", "arrow_right"):
+        return getattr(Key, name[6:])
     if name == "mouse_4":
         return Button.x2
     if name == "mouse_3":
@@ -567,7 +569,7 @@ def worker(key):
 
     _start_timer_resolution()
     try:
-        while running_states.get(key, False):
+        while running_states.get(key, False) and not is_no_key_pressed():
             fn = active_bindings.get(key)
             if fn is None:
                 log_debug(f"Worker: no function bound to {key}")
@@ -575,6 +577,7 @@ def worker(key):
             try:
                 log_debug(f"Worker: executing {fn.__name__}")
                 fn(FPSinput)
+                time.sleep(.005)
                 log_debug(f"Worker: finished {fn.__name__}")
             except Exception as e:
                 import traceback
@@ -591,13 +594,90 @@ def worker(key):
 
 # ── Keyboard / Mouse listeners ────────────────────────────────────────────────
 
-def on_press(key):
-    return
+shutdown = threading.Event()
+current = None
+_lock = threading.RLock()
 
 
-def on_release(key):
-    return
+class Cancelled(Exception):
+    pass
 
 
-def on_click(x, y, button, is_pressed):
-    return
+class GuardedController:
+    """Check focus before every press. Only release inputs owned by us."""
+    def __init__(self, device):
+        self.device = device
+        self.held = set()
+
+    def press(self, key):
+        if shutdown.is_set() or is_no_key_pressed():
+            raise Cancelled()
+        self.held.add(key)
+        self.device.press(key)
+
+    def release(self, key):
+        if key in self.held:
+            self.device.release(key)
+            self.held.discard(key)
+
+    def clear(self):
+        for key in tuple(self.held):
+            try:
+                self.release(key)
+            except Exception as exc:
+                log_debug(str(exc))
+
+
+def install_guards():
+    _macros.keyboard = GuardedController(_macros.keyboard)
+    _macros.mouse = GuardedController(_macros.mouse)
+
+
+def cancel():
+    with _lock:
+        pressed.clear()
+        running_states.clear()
+
+
+def _execute(key):
+    try:
+        worker(key)
+    finally:
+        _macros.keyboard.clear()
+        _macros.mouse.clear()
+        cancel()
+
+
+def normalized(key):
+    if isinstance(key, KeyCode) and key.char:
+        return KeyCode.from_char(key.char.lower())
+    return key
+
+
+def on_press(key, injected=False):
+    global current
+    if injected or shutdown.is_set() or not run_enabled:
+        return
+    if key == Key.f12:
+        shutdown.set()
+        cancel()
+        return
+    key = normalized(key)
+    with _lock:
+        if key not in active_bindings or not is_game_foreground():
+            return
+        if current and current.is_alive():
+            return
+        pressed.add(key)
+        running_states[key] = True
+        current = threading.Thread(target=_execute, args=(key,), daemon=True)
+        current.start()
+
+
+def on_release(key, injected=False):
+    if not injected and normalized(key) in pressed:
+        cancel()
+
+
+def on_click(x, y, button, is_pressed, injected=False):
+    (on_press if is_pressed else on_release)(button, injected)

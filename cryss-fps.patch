@@ -1,0 +1,379 @@
+diff --git a/src/UI/classic/fps-preload.js b/src/UI/classic/fps-preload.js
+new file mode 100644
+index 0000000..02a6a03
+--- /dev/null
++++ b/src/UI/classic/fps-preload.js
+@@ -0,0 +1,6 @@
++require('electron').ipcRenderer.on('fps', (_, value) => {
++    const numeric = /^\d+$/.test(value) || value === '—'
++    document.querySelector('b').textContent = value
++    document.querySelector('span').hidden = !numeric
++    document.querySelector('b').style.fontSize = numeric ? '21px' : '11px'
++})
+diff --git a/src/UI/classic/fps.html b/src/UI/classic/fps.html
+new file mode 100644
+index 0000000..1a2ad07
+--- /dev/null
++++ b/src/UI/classic/fps.html
+@@ -0,0 +1,10 @@
++<!doctype html>
++<html lang="vi"><head><meta charset="utf-8">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
++<style>
++body{margin:0;background:transparent;overflow:hidden}
++div{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 11px;
++background:rgba(7,16,26,.85);border:1px solid #ffffff2e;border-radius:8px;color:#fff;
++font:600 12px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
++b{font-size:21px;color:#60ffbd}span{letter-spacing:1px}
++</style></head><body><div><b>—</b><span>FPS</span></div></body></html>
+diff --git a/src/UI/classic/overlay.js b/src/UI/classic/overlay.js
+new file mode 100644
+index 0000000..83cda3f
+--- /dev/null
++++ b/src/UI/classic/overlay.js
+@@ -0,0 +1,48 @@
++const {BrowserWindow, app, screen} = require('electron')
++const path = require('node:path')
++const {spawn} = require('node:child_process')
++const {createInterface} = require('node:readline')
++
++module.exports = function attach(owner, log) {
++    const hud = new BrowserWindow({
++        show:false, width:128, height:36, frame:false, transparent:true,
++        backgroundColor:'#00000000', focusable:false, skipTaskbar:true,
++        resizable:false, hasShadow:false, fullscreenable:false,
++        webPreferences:{sandbox:true, contextIsolation:true, nodeIntegration:false,
++            preload:path.join(__dirname,'fps-preload.js')}
++    })
++    hud.setIgnoreMouseEvents(true)
++    hud.setAlwaysOnTop(true, 'screen-saver')
++    let ready=false, previous='', updated=0
++    hud.webContents.on('did-finish-load', () => {ready=true})
++    hud.loadFile(path.join(__dirname,'fps.html'))
++    const child = spawn(app.isPackaged ? path.join(process.resourcesPath,'macro','Macro.exe') : 'python',
++        app.isPackaged ? ['--fps'] : ['-u',path.join(__dirname,'../../macro/main.py'),'--fps'],
++        {windowsHide:true})
++    const hide = () => {if (!hud.isDestroyed() && hud.isVisible()) hud.hide()}
++    const timeout = setInterval(() => {if (Date.now()-updated > 700) hide()}, 250)
++    child.stderr.on('data', data => log('FPS: '+data.toString().slice(-600)))
++    child.on('error', e => log(e.message))
++    child.stdin.on('error', e => log(e.message))
++    child.on('close', () => {clearInterval(timeout); hide()})
++    createInterface({input:child.stdout}).on('line', line => {
++        if (!ready || hud.isDestroyed()) return
++        let data
++        try {data=JSON.parse(line)} catch {return}
++        if (!Array.isArray(data)) return hide()
++        const [x,y,value]=data
++        const pos=screen.screenToDipPoint({x,y})
++        const left=pos.x+16, top=pos.y-51
++        const [oldX,oldY]=hud.getPosition()
++        if (oldX!==left || oldY!==top) hud.setPosition(left,top,false)
++        if (previous!==value) hud.webContents.send('fps',value)
++        previous=value
++        updated=Date.now()
++        if (!hud.isVisible()) hud.showInactive()
++    })
++    owner.once('closed', () => {
++        clearInterval(timeout)
++        child.stdin.end()
++        if (!hud.isDestroyed()) hud.destroy()
++    })
++}
+diff --git a/src/UI/main.js b/src/UI/main.js
+index b7f747c..998def4 100644
+--- a/src/UI/main.js
++++ b/src/UI/main.js
+@@ -152,6 +152,7 @@ app.whenReady().then(async () => {
+     logE(`Log file: ${LOG_FILE}`);
+ 
+     await createWindow();
++    if (process.platform === 'win32') require('./classic/overlay')(mainWin, logE)
+ 
+     app.on('activate', () => {
+         if (mainWin && !mainWin.isDestroyed()) {
+diff --git a/src/macro/core/focus.py b/src/macro/core/focus.py
+index 830f36a..2abadf2 100644
+--- a/src/macro/core/focus.py
++++ b/src/macro/core/focus.py
+@@ -33,6 +33,7 @@ if _IS_WIN:
+     _user32.GetForegroundWindow.restype = wintypes.HWND
+     _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND,
+                                                  ctypes.POINTER(wintypes.DWORD)]
++    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+     _kernel32.OpenProcess.restype = wintypes.HANDLE
+     _kernel32.QueryFullProcessImageNameW.argtypes = [
+         wintypes.HANDLE, wintypes.DWORD,
+@@ -42,6 +43,35 @@ if _IS_WIN:
+     _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+ 
+ 
++def _snapshot_name(pid):
++    """Fallback when Windows denies the image-path query for a foreground PID."""
++    class Entry(ctypes.Structure):
++        _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD),
++                    ('pid', wintypes.DWORD), ('heap', ctypes.c_size_t),
++                    ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
++                    ('parent', wintypes.DWORD), ('priority', wintypes.LONG),
++                    ('flags', wintypes.DWORD), ('name', wintypes.WCHAR * 260)]
++
++    snapshot = _kernel32.CreateToolhelp32Snapshot
++    snapshot.restype = wintypes.HANDLE
++    handle = snapshot(2, 0)
++    if handle in (None, ctypes.c_void_p(-1).value):
++        return ""
++    try:
++        entry = Entry()
++        entry.size = ctypes.sizeof(entry)
++        first, following = _kernel32.Process32FirstW, _kernel32.Process32NextW
++        first.argtypes = following.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
++        ok = first(handle, ctypes.byref(entry))
++        while ok:
++            if entry.pid == pid:
++                return entry.name.lower()
++            ok = following(handle, ctypes.byref(entry))
++        return ""
++    finally:
++        _kernel32.CloseHandle(handle)
++
++
+ def _query_foreground_exe():
+     """Tên file exe (lowercase) của cửa sổ foreground. '' nếu không xác định."""
+     hwnd = _user32.GetForegroundWindow()
+@@ -57,14 +87,13 @@ def _query_foreground_exe():
+         _PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value
+     )
+     if not handle:
+-        # Tiến trình quyền cao hơn / đã thoát -> coi như không phải game
+-        return ""
++        return _snapshot_name(pid.value)
+     try:
+         buf = ctypes.create_unicode_buffer(32768)
+         size = wintypes.DWORD(len(buf))
+         if not _kernel32.QueryFullProcessImageNameW(handle, 0, buf,
+                                                     ctypes.byref(size)):
+-            return ""
++            return _snapshot_name(pid.value)
+         return os.path.basename(buf.value).lower()
+     finally:
+         _kernel32.CloseHandle(handle)
+diff --git a/src/macro/fps_monitor.py b/src/macro/fps_monitor.py
+new file mode 100644
+index 0000000..3318bf7
+--- /dev/null
++++ b/src/macro/fps_monitor.py
+@@ -0,0 +1,135 @@
++"""Measure game presents in a separate process. No hooks or macro listeners."""
++import csv
++import ctypes
++import json
++import math
++import os
++import subprocess
++import sys
++import threading
++import time
++from collections import defaultdict, deque
++from ctypes import wintypes
++from pathlib import Path
++
++
++class Frames:
++    def __init__(self):
++        self.samples = defaultdict(lambda: deque(maxlen=600))
++        self.lock = threading.Lock()
++
++    def read(self, rows):
++        columns = {}
++        for row in csv.reader(rows):
++            if any(x.strip().lower() == 'msbetweenpresents' for x in row):
++                columns = {k.strip().lower(): i for i, k in enumerate(row)}
++                continue
++            try:
++                ms = float(row[columns['msbetweenpresents']])
++                chain = row[columns['swapchainaddress']]
++            except (KeyError, ValueError, IndexError):
++                continue
++            if math.isfinite(ms) and 0 < ms <= 2000:
++                with self.lock:
++                    self.samples[chain].append((time.monotonic(), ms))
++
++    def fps(self):
++        with self.lock:
++            cutoff = time.monotonic() - 1.6
++            for key, q in list(self.samples.items()):
++                while q and q[0][0] < cutoff:
++                    q.popleft()
++                if not q:
++                    del self.samples[key]
++            main = max(self.samples.values(), key=len, default=[])
++            elapsed = 0
++            for count, (_, ms) in enumerate(reversed(main), 1):
++                elapsed += ms
++                if elapsed >= 800:
++                    break
++            return round(1000 * count / elapsed) if elapsed >= 100 else None
++
++
++def foreground():
++    from core.focus import is_game_foreground
++    ui = ctypes.windll.user32
++    hwnd = ui.GetForegroundWindow()
++    if not hwnd or not is_game_foreground() or hwnd != ui.GetForegroundWindow():
++        return None
++    pid = wintypes.DWORD()
++    rect = wintypes.RECT()
++    ui.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
++    handle = wintypes.HWND(hwnd)
++    if not pid.value or ui.IsIconic(handle) or not ui.GetClientRect(handle, ctypes.byref(rect)):
++        return None
++    pt = wintypes.POINT(0, rect.bottom)
++    if rect.right < 120 or rect.bottom < 60 or not ui.ClientToScreen(handle, ctypes.byref(pt)):
++        return None
++    return pid.value, pt.x, pt.y - 1
++
++
++def stop(child):
++    if child and child.poll() is None:
++        try:
++            subprocess.run([child.args[0], '--session_name', 'CryssFPS',
++                            '--terminate_existing_session'], timeout=2,
++                           creationflags=subprocess.CREATE_NO_WINDOW,
++                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
++            child.wait(timeout=1)
++        except (OSError, subprocess.TimeoutExpired):
++            child.kill()
++            child.wait(timeout=2)
++
++
++def run():
++    import core.focus  # registers 64-bit HWND signature before the first poll
++    try:
++        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
++    except AttributeError:
++        ctypes.windll.user32.SetProcessDPIAware()
++    exe = Path(os.environ['LOCALAPPDATA']) / 'CryssFPS' / 'PresentMon-2.3.1-x64.exe'
++    closed = threading.Event()
++    def listen():
++        try:
++            sys.stdin.buffer.read(1)
++        finally:
++            closed.set()
++    threading.Thread(target=listen, daemon=True).start()
++    proc = None
++    target = None
++    failed = ''
++    last_seen = 0
++    frames = Frames()
++    try:
++        while not closed.wait(.10):
++            game = foreground()
++            now = time.monotonic()
++            if not game:
++                print('null', flush=True)
++                if target and now - last_seen > 4:
++                    stop(proc)
++                    target = proc = None
++                continue
++            pid, x, bottom = game
++            last_seen = now
++            if pid != target:
++                stop(proc)
++                target, proc, frames, failed = pid, None, Frames(), ''
++                try:
++                    proc = subprocess.Popen([str(exe), '--process_id', str(pid),
++                        '--output_stdout', '--no_console_stats', '--v1_metrics',
++                        '--session_name', 'CryssFPS', '--stop_existing_session', '--terminate_on_proc_exit'],
++                        creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
++                        stdout=subprocess.PIPE, text=True, errors='replace')
++                    threading.Thread(target=frames.read, args=(proc.stdout,), daemon=True).start()
++                except FileNotFoundError:
++                    failed = 'Thiếu PresentMon'
++                except OSError as exc:
++                    failed = 'Lỗi PresentMon'
++                    print(str(exc), file=sys.stderr, flush=True)
++            if proc and proc.poll() is not None:
++                failed = 'Lỗi đo FPS'
++            fps = frames.fps()
++            print(json.dumps([x, bottom, failed or ('—' if fps is None else str(fps))]), flush=True)
++    finally:
++        stop(proc)
+diff --git a/src/macro/main.py b/src/macro/main.py
+index e52b8eb..f5a1b65 100644
+--- a/src/macro/main.py
++++ b/src/macro/main.py
+@@ -3,6 +3,11 @@ import json
+ import sys
+ import threading
+ 
++if __name__ == '__main__' and sys.argv[1:] == ['--fps']:
++    import fps_monitor
++    fps_monitor.run()
++    sys.exit(0)
++
+ from pynput import keyboard, mouse
+ from core import runtime as rt
+ 
+diff --git a/tests/mock_overlay.cjs b/tests/mock_overlay.cjs
+new file mode 100644
+index 0000000..ef6e73b
+--- /dev/null
++++ b/tests/mock_overlay.cjs
+@@ -0,0 +1,22 @@
++const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert')
++const {EventEmitter} = require('node:events')
++const owner = new EventEmitter(), input = new EventEmitter()
++const hud = {webContents:new EventEmitter(),isDestroyed:()=>false,
++  setAlwaysOnTop(){},setIgnoreMouseEvents(x){this.pass=x},loadFile(){},
++  getPosition:()=>[0,0],setPosition(x,y){this.pos=[x,y]},isVisible(){return this.visible},
++  showInactive(){this.visible=true},hide(){this.visible=false},destroy(){this.destroyed=true}}
++hud.webContents.send=(channel,value)=>{assert.equal(channel,"fps");assert.equal(value,"60")}
++const child = Object.assign(new EventEmitter(),{stderr:new EventEmitter(),stdin:new EventEmitter()})
++child.stdin.end=()=>{child.ended=true}
++const mocks={'electron':{BrowserWindow:class {constructor(opts){assert(!opts.focusable);return hud}},
++    app:{isPackaged:false},screen:{screenToDipPoint:pos=>pos}},
++    'node:child_process':{spawn:()=>child},'node:readline':{createInterface:()=>input}}
++const context={module:{},__dirname:'.',require:k=>mocks[k]||require(k),setInterval:()=>0,clearInterval:()=>{}}
++vm.runInNewContext(fs.readFileSync('src/UI/classic/overlay.js','utf8'),context)
++context.module.exports(owner,console.log)
++hud.webContents.emit('did-finish-load')
++input.emit('line','[-1920,1079,"60"]')
++assert(hud.visible&&hud.pass);assert.deepEqual(hud.pos,[-1904,1028])
++input.emit('line','null');assert(!hud.visible)
++owner.emit('closed');assert(hud.destroyed&&child.ended)
++console.log('Overlay mock OK')
+diff --git a/tests/test_fps.py b/tests/test_fps.py
+new file mode 100644
+index 0000000..c5df8a5
+--- /dev/null
++++ b/tests/test_fps.py
+@@ -0,0 +1,29 @@
++import sys
++import unittest
++from unittest.mock import patch
++sys.path.insert(0, 'src/macro')
++from fps_monitor import Frames
++
++
++class Counter(unittest.TestCase):
++    def test_rates(self):
++        for rate in [30, 60, 90, 120, 144, 240]:
++            counter = Frames()
++            counter.read(['Application,SwapChainAddress,MsBetweenPresents'] +
++                         ['GenshinImpact.exe,A,'+str(1000/rate)]*rate +
++                         ['GenshinImpact.exe,B,50']*5)
++            self.assertEqual(counter.fps(),rate)
++
++    def test_no_stale_values(self):
++        counter = Frames()
++        with patch('time.monotonic', return_value=1):
++            counter.read(['warning','SwapChainAddress,MsBetweenPresents','a,NaN','b,N/A','b,0'])
++            self.assertIsNone(counter.fps())
++            counter.read(['MsBetweenPresents,SwapChainAddress']+['10,B']*50)
++            self.assertEqual(counter.fps(),100)
++        with patch('time.monotonic',return_value=3):
++            self.assertIsNone(counter.fps())
++
++
++if __name__ == '__main__':
++    unittest.main()

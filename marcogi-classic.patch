@@ -1,0 +1,3077 @@
+diff --git a/CLASSIC.md b/CLASSIC.md
+new file mode 100644
+index 0000000..393f7bf
+--- /dev/null
++++ b/CLASSIC.md
+@@ -0,0 +1,19 @@
++# Giao diện Classic trên Windows
++
++Mở PowerShell ở thư mục chứa build.bat. Cần Python 3, Node.js và pnpm.
++
++```powershell
++python -m pip install pynput pyinstaller
++pnpm --dir src/UI install
++pnpm --dir src/UI start
++```
++
++Trong Combo chính, chọn một combo, bấm ô phím và nhấn F6. Bấm SAVE để lưu trên máy hoặc RUN để lưu và bật các combo đã gán. Nhấn Esc trong lúc gán để xóa phím. Phím tắt của mỗi combo phải khác nhau. F12, hai nút chuột chính, Shift, W, A, D, Q, E và 1 được dành riêng. Có thể dùng nút giữa hoặc nút hông chuột.
++
++Ở trang tạo combo, kéo hoặc bấm từng khối, đặt tên, gán phím rồi lưu. Có thể sửa và xóa trên trang quản lý. Dữ liệu nằm trong localStorage của Electron. Bản này không đọc lại config.json từ bản trước.
++
++Sau khi bật, giữ phím đã gán khi cửa sổ Genshin đang ở trước. Nhả phím hoặc chuyển khỏi game để ngắt chuỗi. F12, STOP, chuyển trang hoặc thoát ứng dụng sẽ kết thúc phiên. Mỗi lần chỉ chạy một chuỗi. Không có bộ mở khóa, launcher hoặc tự cập nhật. Không cần mở cổng 5000.
++
++Đóng ứng dụng rồi chạy `.\build.bat` để đóng gói. Giữ nguyên cả thư mục build/app/win-unpacked khi di chuyển Cryss.exe.
++
++Kiểm thử mô phỏng từ thư mục dự án bằng `python tests/mock_windows.py` và `node tests/mock_ui.cjs`. Hai bài kiểm tra này không gửi phím thật. Hãy kiểm tra quy định của game trước khi sử dụng.
+diff --git a/build.bat b/build.bat
+index fdb4399..1d3584e 100644
+--- a/build.bat
++++ b/build.bat
+@@ -1,36 +1,8 @@
+ @echo off
+-setlocal EnableDelayedExpansion
+-
+-echo ===================================
+-echo   Building Skirk Macro App (Cryss)
+-echo   (Backend Disabled Mode)
+-echo ===================================
+-
+-echo.
+-echo [1/1] Building Electron UI...
+-
++setlocal
++cd /d "%~dp0"
++python -m PyInstaller --clean --noconfirm --onedir --console --name Macro --distpath build\dist --workpath build\tmp --specpath build --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 src\macro\main.py || exit /b 1
++copy /Y src\macro\mavuika.json build\dist\Macro\mavuika.json || exit /b 1
+ cd src\UI
+-
+-REM Remove previous Electron output
+-if exist "..\..\build\app" rmdir /s /q "..\..\build\app"
+-
+-call pnpm package:win
+-
+-if %errorlevel% neq 0 (
+-    echo.
+-    echo [ERROR] Failed to build Electron UI!
+-    pause
+-    exit /b %errorlevel%
+-)
+-
+-cd ..\..
+-
+-echo.
+-echo ===================================
+-echo   BUILD SUCCESSFUL!
+-echo ===================================
+-echo.
+-echo Electron app:
+-echo   build\app\win-unpacked\Cryss.exe
+-echo.
+-pause
++call pnpm package:win || exit /b 1
++echo Build OK: build\app\win-unpacked\Cryss.exe
+diff --git a/src/UI/classic/cuscombo.css b/src/UI/classic/cuscombo.css
+new file mode 100644
+index 0000000..b870a5c
+--- /dev/null
++++ b/src/UI/classic/cuscombo.css
+@@ -0,0 +1,486 @@
++:root {
++    color-scheme: dark;
++    --background: #090d16;
++    --panel: rgba(19, 27, 43, 0.94);
++    --panel-muted: #121b2b;
++    --border: rgba(148, 163, 184, 0.18);
++    --border-strong: rgba(45, 212, 191, 0.52);
++    --text: #e7edf8;
++    --muted: #8fa0ba;
++    --teal: #2dd4bf;
++    --teal-deep: #0f766e;
++    --purple: #a78bfa;
++    --danger: #fb7185;
++    --focus: #67e8f9;
++}
++
++* {
++    box-sizing: border-box;
++}
++
++body {
++    min-width: 320px;
++    min-height: 100vh;
++    margin: 0;
++    color: var(--text);
++    background:
++        radial-gradient(circle at 0 0, rgba(45, 212, 191, 0.14), transparent 30rem),
++        radial-gradient(circle at 100% 20%, rgba(124, 58, 237, 0.16), transparent 25rem),
++        var(--background);
++    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
++}
++
++button,
++input {
++    font: inherit;
++}
++
++button {
++    border: 0;
++}
++
++button:focus-visible,
++input:focus-visible,
++.timeline:focus-visible {
++    outline: 2px solid var(--focus);
++    outline-offset: 3px;
++}
++
++.custom-combo-app {
++    width: min(920px, 100%);
++    min-height: 100vh;
++    margin: 0 auto;
++    padding: clamp(22px, 4vw, 44px) clamp(16px, 4vw, 40px) 48px;
++}
++
++.page-header,
++.panel-heading,
++.form-footer,
++.hotkey-heading,
++.hotkey-row {
++    display: flex;
++    align-items: center;
++}
++
++.page-header {
++    justify-content: space-between;
++    gap: 20px;
++    margin-bottom: 24px;
++}
++
++.eyebrow,
++.section-kicker {
++    margin: 0;
++    color: var(--teal);
++    font-size: 0.68rem;
++    font-weight: 800;
++    letter-spacing: 0.14em;
++}
++
++h1,
++h2,
++p {
++    margin-top: 0;
++}
++
++h1 {
++    margin-bottom: 7px;
++    font-size: clamp(1.65rem, 5vw, 2.3rem);
++    letter-spacing: -0.045em;
++}
++
++h2 {
++    margin: 3px 0 0;
++    font-size: 1.04rem;
++    letter-spacing: -0.02em;
++}
++
++.subtitle,
++.panel-description,
++.field-hint {
++    color: var(--muted);
++}
++
++.subtitle {
++    margin-bottom: 0;
++    font-size: 0.92rem;
++}
++
++.panel {
++    margin-top: 16px;
++    padding: clamp(18px, 3vw, 25px);
++    border: 1px solid var(--border);
++    border-radius: 18px;
++    background: linear-gradient(145deg, rgba(29, 39, 60, 0.95), var(--panel));
++    box-shadow: 0 22px 45px rgba(0, 0, 0, 0.2);
++}
++
++.panel-heading {
++    justify-content: space-between;
++    gap: 16px;
++}
++
++.panel-description {
++    margin: 9px 0 17px;
++    font-size: 0.84rem;
++}
++
++.count-badge,
++.saved-count {
++    white-space: nowrap;
++    color: #b9c7dc;
++    font-size: 0.76rem;
++}
++
++.count-badge {
++    padding: 5px 9px;
++    border: 1px solid var(--border);
++    border-radius: 99px;
++    background: rgba(7, 12, 23, 0.56);
++}
++
++.combo-palette,
++.timeline {
++    display: flex;
++    flex-wrap: wrap;
++    gap: 10px;
++}
++
++.palette-item,
++.timeline-item,
++.drag-placeholder {
++    min-height: 44px;
++    border-radius: 11px;
++}
++
++.palette-item,
++.timeline-item {
++    display: inline-flex;
++    align-items: center;
++    gap: 9px;
++    cursor: grab;
++    user-select: none;
++    -webkit-user-select: none;
++}
++
++.palette-item {
++    padding: 0 14px;
++    border: 1px solid rgba(167, 139, 250, 0.36);
++    color: #eeeaff;
++    background: linear-gradient(145deg, rgba(104, 76, 168, 0.38), rgba(42, 32, 75, 0.82));
++    box-shadow: inset 0 1px rgba(255, 255, 255, 0.07);
++    transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
++}
++
++.palette-item:hover {
++    transform: translateY(-2px);
++    border-color: var(--purple);
++    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.24);
++}
++
++.palette-item:active,
++.timeline-item:active {
++    cursor: grabbing;
++}
++
++.palette-grip,
++.timeline-grip {
++    color: rgba(221, 214, 254, 0.65);
++    font-size: 0.74rem;
++    letter-spacing: -0.1em;
++}
++
++.timeline-shell {
++    min-height: 150px;
++    padding: 12px;
++    overflow: hidden;
++    border: 1px dashed rgba(148, 163, 184, 0.3);
++    border-radius: 14px;
++    background: rgba(5, 10, 19, 0.44);
++    transition: border-color 160ms ease, background 160ms ease;
++}
++
++.timeline-shell:has(.timeline.is-dragging-over) {
++    border-color: var(--teal);
++    background: rgba(20, 184, 166, 0.07);
++}
++
++.timeline {
++    position: relative;
++    min-height: 124px;
++    align-content: flex-start;
++}
++
++.timeline-item {
++    padding: 0 8px 0 13px;
++    border: 1px solid rgba(45, 212, 191, 0.35);
++    color: #d8fffb;
++    background: linear-gradient(145deg, rgba(11, 94, 92, 0.66), rgba(15, 41, 51, 0.96));
++    box-shadow: inset 0 1px rgba(255, 255, 255, 0.06);
++    transition: transform 170ms ease, opacity 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
++}
++
++.timeline-item:hover,
++.timeline-item.is-selected {
++    border-color: var(--teal);
++    box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.13), 0 9px 20px rgba(0, 0, 0, 0.18);
++}
++
++.timeline-item.is-dragging {
++    opacity: 0.32;
++}
++
++.remove-action,
++.icon-button {
++    display: inline-grid;
++    width: 26px;
++    height: 26px;
++    place-items: center;
++    cursor: pointer;
++    border-radius: 7px;
++    color: #d7f9f5;
++    background: rgba(2, 15, 22, 0.38);
++    transition: color 150ms ease, background 150ms ease, transform 150ms ease;
++}
++
++.remove-action:hover,
++.icon-button:hover {
++    color: white;
++    background: rgba(244, 63, 94, 0.72);
++    transform: scale(1.06);
++}
++
++.drag-placeholder {
++    width: 100px;
++    border: 1px dashed var(--teal);
++    background: rgba(45, 212, 191, 0.15);
++    box-shadow: 0 0 16px rgba(45, 212, 191, 0.12) inset;
++    animation: placeholder-pulse 900ms ease-in-out infinite alternate;
++}
++
++@keyframes placeholder-pulse {
++    from { opacity: 0.62; }
++    to { opacity: 1; }
++}
++
++.timeline-empty {
++    position: absolute;
++    inset: 0;
++    display: grid;
++    place-content: center;
++    gap: 3px;
++    color: var(--muted);
++    text-align: center;
++    pointer-events: none;
++}
++
++.timeline-empty[hidden] {
++    display: none;
++}
++
++.empty-icon {
++    display: block;
++    color: var(--teal);
++    font-size: 1.7rem;
++    font-weight: 300;
++}
++
++.timeline-empty small {
++    color: #71819a;
++}
++
++.combo-form {
++    display: grid;
++    gap: 9px;
++    margin-top: 22px;
++}
++
++.field-label {
++    color: #d5e0f0;
++    font-size: 0.82rem;
++    font-weight: 700;
++}
++
++.text-input,
++.hotkey-capture {
++    width: 100%;
++    min-height: 44px;
++    border: 1px solid var(--border);
++    border-radius: 10px;
++    color: var(--text);
++    background: rgba(3, 8, 17, 0.56);
++    transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
++}
++
++.text-input {
++    padding: 0 13px;
++}
++
++.text-input::placeholder {
++    color: #65748b;
++}
++
++.text-input:hover,
++.text-input:focus,
++.hotkey-capture:hover {
++    border-color: rgba(45, 212, 191, 0.58);
++}
++
++.text-input:focus {
++    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.1);
++}
++
++.hotkey-heading {
++    justify-content: space-between;
++    margin-top: 5px;
++}
++
++.field-hint {
++    font-size: 0.74rem;
++}
++
++.hotkey-row {
++    gap: 8px;
++}
++
++.hotkey-capture {
++    padding: 0 13px;
++    cursor: pointer;
++    color: #c1cedf;
++    text-align: left;
++}
++
++.hotkey-capture.is-set {
++    border-color: rgba(167, 139, 250, 0.6);
++    color: #ede9fe;
++    background: rgba(91, 66, 159, 0.22);
++}
++
++.hotkey-capture.is-listening {
++    border-color: #fbbf24;
++    color: #fde68a;
++    background: rgba(120, 53, 15, 0.28);
++    animation: capture-pulse 900ms ease-in-out infinite alternate;
++}
++
++@keyframes capture-pulse {
++    from { box-shadow: 0 0 0 rgba(251, 191, 36, 0); }
++    to { box-shadow: 0 0 16px rgba(251, 191, 36, 0.22); }
++}
++
++.python-preview {
++    margin-top: 8px;
++    border: 1px solid var(--border);
++    border-radius: 10px;
++    background: rgba(3, 8, 17, 0.44);
++}
++
++.python-preview summary {
++    padding: 11px 13px;
++    cursor: pointer;
++    color: #b9c9dc;
++    font-size: 0.8rem;
++    user-select: none;
++}
++
++.python-preview pre {
++    max-height: 180px;
++    margin: 0;
++    padding: 0 13px 13px;
++    overflow: auto;
++    color: #8df4e3;
++    font: 0.78rem/1.62 "Cascadia Code", Consolas, monospace;
++    white-space: pre-wrap;
++}
++
++.form-footer {
++    justify-content: space-between;
++    gap: 15px;
++    margin-top: 8px;
++}
++
++.primary-button,
++.secondary-button {
++    min-height: 40px;
++    padding: 0 14px;
++    cursor: pointer;
++    border-radius: 10px;
++    font-weight: 750;
++    transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
++}
++
++.primary-button {
++    color: #03201e;
++    background: linear-gradient(135deg, #5eead4, #2dd4bf);
++    box-shadow: 0 8px 20px rgba(20, 184, 166, 0.25);
++}
++
++.secondary-button {
++    color: #d7e5f7;
++    border: 1px solid var(--border);
++    background: rgba(27, 39, 60, 0.68);
++}
++
++.primary-button:hover,
++.secondary-button:hover {
++    transform: translateY(-1px);
++}
++
++.primary-button:hover {
++    box-shadow: 0 11px 25px rgba(20, 184, 166, 0.36);
++}
++
++.secondary-button:hover {
++    background: rgba(47, 64, 91, 0.92);
++}
++
++.save-status {
++    min-height: 18px;
++    margin: 0;
++    color: var(--muted);
++    font-size: 0.78rem;
++}
++
++.save-status.is-error {
++    color: #fda4af;
++}
++
++.save-status.is-success {
++    color: #7ee7d8;
++}
++
++kbd {
++    padding: 1px 5px;
++    border: 1px solid var(--border);
++    border-bottom-color: rgba(148, 163, 184, 0.35);
++    border-radius: 4px;
++    color: #d9e4f2;
++    background: rgba(5, 10, 18, 0.76);
++    font: 0.72rem "Cascadia Code", Consolas, monospace;
++}
++
++@media (max-width: 480px) {
++    .page-header {
++        align-items: flex-start;
++        flex-direction: column;
++    }
++
++    .page-header .secondary-button {
++        width: 100%;
++    }
++
++    .palette-item,
++    .timeline-item {
++        flex: 1 1 auto;
++        justify-content: space-between;
++    }
++
++    .form-footer {
++        align-items: stretch;
++        flex-direction: column;
++    }
++
++    .primary-button {
++        width: 100%;
++    }
++}
+diff --git a/src/UI/classic/cuscombo.html b/src/UI/classic/cuscombo.html
+new file mode 100644
+index 0000000..23817bd
+--- /dev/null
++++ b/src/UI/classic/cuscombo.html
+@@ -0,0 +1,85 @@
++<!DOCTYPE html>
++<html lang="vi">
++<head>
++    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'">
++    <meta charset="UTF-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1.0">
++    <meta name="color-scheme" content="dark">
++    <title>Custom Combo | Skirk Macro</title>
++    <link rel="stylesheet" href="cuscombo.css">
++    <link rel="stylesheet" href="nav.css">
++</head>
++<body>
++    <main class="custom-combo-app">
++        <header class="page-header">
++            <div>
++                <p class="eyebrow">SKIRK MACRO / CUSTOM COMBO</p>
++                <h1>Tạo Custom Combo</h1>
++                <p class="subtitle">Kéo action từ palette vào timeline, sắp xếp rồi lưu.</p>
++            </div>
++            <button id="newComboButton" class="secondary-button" type="button">Combo mới</button>
++        </header>
++
++        <section class="panel palette-panel" aria-labelledby="paletteTitle">
++            <div class="panel-heading">
++                <div>
++                    <p class="section-kicker">VÙNG 1</p>
++                    <h2 id="paletteTitle">Action palette</h2>
++                </div>
++                <span id="paletteCount" class="count-badge"></span>
++            </div>
++            <p class="panel-description">Kéo để thêm action. Palette luôn giữ nguyên.</p>
++            <div id="comboPalette" class="combo-palette" aria-label="Danh sách action có sẵn"></div>
++        </section>
++
++        <section class="panel timeline-panel" aria-labelledby="timelineTitle">
++            <div class="panel-heading">
++                <div>
++                    <p class="section-kicker">VÙNG 2</p>
++                    <h2 id="timelineTitle">Timeline</h2>
++                </div>
++                <span id="timelineCount" class="count-badge">0 action</span>
++            </div>
++            <p class="panel-description">Kéo để đổi thứ tự. Chọn action rồi nhấn <kbd>Delete</kbd> để xóa.</p>
++
++            <div class="timeline-shell">
++                <div id="timeline" class="timeline" tabindex="0" aria-label="Timeline custom combo">
++                    <div id="timelineEmpty" class="timeline-empty">
++                        <span class="empty-icon">+</span>
++                        <span>Timeline đang trống</span>
++                        <small>Kéo action vào đây để bắt đầu.</small>
++                    </div>
++                </div>
++            </div>
++
++            <div class="combo-form">
++                <label class="field-label" for="comboName">Tên Combo</label>
++                <input id="comboName" class="text-input" type="text" maxlength="80" placeholder="Ví dụ: Skirk Combo 1" autocomplete="off">
++
++                <div class="hotkey-heading">
++                    <label class="field-label" for="hotkeyCapture">Hotkey</label>
++                    <span class="field-hint">Không bắt buộc</span>
++                </div>
++                <div class="hotkey-row">
++                    <button id="hotkeyCapture" class="hotkey-capture" type="button">Nhấn để gán phím hoặc nút chuột</button>
++                    <button id="clearHotkey" class="icon-button" type="button" aria-label="Xóa hotkey" title="Xóa hotkey">×</button>
++                </div>
++
++                <details class="python-preview">
++                    <summary>Python sequence xem trước</summary>
++                    <pre id="pythonPreview">Chưa có action.</pre>
++                </details>
++
++                <div class="form-footer">
++                    <span id="savedCount" class="saved-count">0 combo đã lưu</span>
++                    <button id="saveCombo" class="primary-button" type="button">Save Combo</button>
++                </div>
++                <p id="saveStatus" class="save-status" role="status" aria-live="polite"></p>
++            </div>
++        </section>
++    </main>
++
++    <script src="nav.js"></script>
++    <script src="cuscombo.js"></script>
++</body>
++</html>
+diff --git a/src/UI/classic/cuscombo.js b/src/UI/classic/cuscombo.js
+new file mode 100644
+index 0000000..3b253ae
+--- /dev/null
++++ b/src/UI/classic/cuscombo.js
+@@ -0,0 +1,551 @@
++/*
++ * Single source of truth for palette label and real Python function name.
++ * Timeline stores only pythonFunction values, so saved JSON is backend-ready.
++ */
++const COMBO_ACTIONS = Object.freeze([
++    ...["q","c","d","cd","cdf","click","click2"].map(k => ({label:"Mav "+k, pythonFunction:"mav_b_"+k})),
++    ...[50,100,150,200,300,500,1000].map(ms => ({label:ms+" ms", pythonFunction:"wait_"+ms})),
++    { label: "E", pythonFunction: "skke" },
++    { label: "n2", pythonFunction: "skk2a" },
++    { label: "n2d", pythonFunction: "skk2as" },
++    { label: "n2c", pythonFunction: "skk2az" },
++    { label: "n2cd", pythonFunction: "skk2azs" },
++    { label: "n2cd_slow", pythonFunction: "skk2azs_slow" },
++    { label: "n2q", pythonFunction: "skk2aq" },
++    { label: "n3d", pythonFunction: "skk3as" },
++    { label: "n3w", pythonFunction: "skk3aw" },
++    { label: "n5d", pythonFunction: "skk5as" },
++    { label: "n5", pythonFunction: "skk5a" }
++]);
++
++const ACTION_BY_FUNCTION = new Map(
++    COMBO_ACTIONS.map((action) => [action.pythonFunction, action])
++);
++
++const CUSTOM_COMBOS_STORAGE = "customCombos";
++const SIGN_KEYS_STORAGE = "comboSignKeys";
++const FPS_STORAGE = "FPS";
++
++const state = {
++    comboId: createId(),
++    timeline: [],
++    hotkey: null,
++    selectedTimelineIndex: null,
++    drag: null,
++    capturingHotkey: false
++};
++
++const elements = {};
++
++document.addEventListener("DOMContentLoaded", () => {
++    Object.assign(elements, {
++        palette: document.getElementById("comboPalette"),
++        paletteCount: document.getElementById("paletteCount"),
++        timeline: document.getElementById("timeline"),
++        timelineEmpty: document.getElementById("timelineEmpty"),
++        timelineCount: document.getElementById("timelineCount"),
++        comboName: document.getElementById("comboName"),
++        hotkeyCapture: document.getElementById("hotkeyCapture"),
++        clearHotkey: document.getElementById("clearHotkey"),
++        pythonPreview: document.getElementById("pythonPreview"),
++        saveButton: document.getElementById("saveCombo"),
++        newComboButton: document.getElementById("newComboButton"),
++        savedCount: document.getElementById("savedCount"),
++        saveStatus: document.getElementById("saveStatus")
++    });
++
++    renderPalette();
++    renderTimeline();
++    updateHotkeyUI();
++    updateSavedCount();
++    bindEvents();
++
++    // ── Edit mode: load combo from config if URL has ?edit=<id> ──
++    const editId = new URLSearchParams(window.location.search).get("edit");
++    if (editId) {
++        loadComboForEdit(editId);
++    }
++});
++
++function bindEvents() {
++    elements.timeline.addEventListener("dragover", onTimelineDragOver);
++    elements.timeline.addEventListener("drop", onTimelineDrop);
++    elements.timeline.addEventListener("dragend", clearDragState);
++    elements.timeline.addEventListener("click", onTimelineClick);
++
++    elements.hotkeyCapture.addEventListener("click", startHotkeyCapture);
++    elements.clearHotkey.addEventListener("click", clearHotkey);
++    elements.newComboButton.addEventListener("click", createNewCombo);
++    elements.saveButton.addEventListener("click", saveCombo);
++
++    window.addEventListener("keydown", (event) => {
++        if (state.capturingHotkey) return;
++        if (event.key !== "Delete" || isTypingInControl(event)) return;
++        removeSelectedTimelineItem();
++    });
++}
++
++function renderPalette() {
++    elements.palette.replaceChildren();
++    elements.paletteCount.textContent = `${COMBO_ACTIONS.length} action`;
++
++    COMBO_ACTIONS.forEach((action) => {
++        const item = document.createElement("div");
++        item.className = "palette-item";
++        item.draggable = true;
++        item.dataset.pythonFunction = action.pythonFunction;
++        item.innerHTML = `<span class="palette-grip" aria-hidden="true">••</span><span>${action.label}</span>`;
++        item.title = `Kéo ${action.label} vào timeline`;
++        item.addEventListener("dragstart", (event) => startPaletteDrag(event, action.pythonFunction));
++        item.addEventListener("dragend", clearDragState);
++        item.addEventListener("click", () => {
++            state.timeline.push(action.pythonFunction);
++            renderTimeline();
++        });
++        elements.palette.appendChild(item);
++    });
++}
++
++function renderTimeline() {
++    elements.timeline.replaceChildren();
++
++    state.timeline.forEach((pythonFunction, index) => {
++        const action = ACTION_BY_FUNCTION.get(pythonFunction);
++        if (!action) return;
++
++        const item = document.createElement("div");
++        item.className = "timeline-item";
++        item.draggable = true;
++        item.dataset.timelineIndex = String(index);
++        item.dataset.pythonFunction = pythonFunction;
++        item.setAttribute("role", "listitem");
++        item.setAttribute("aria-label", `${action.label}, action ${index + 1}`);
++        if (state.selectedTimelineIndex === index) item.classList.add("is-selected");
++        item.innerHTML = `
++            <span class="timeline-grip" aria-hidden="true">••</span>
++            <span>${action.label}</span>
++            <button class="remove-action" type="button" aria-label="Xóa ${action.label}" title="Xóa ${action.label}">×</button>
++        `;
++        item.addEventListener("dragstart", (event) => startTimelineDrag(event, index));
++        elements.timeline.appendChild(item);
++    });
++
++    const empty = document.createElement("div");
++    empty.id = "timelineEmpty";
++    empty.className = "timeline-empty";
++    empty.hidden = state.timeline.length > 0;
++    empty.innerHTML = `
++        <span class="empty-icon">+</span>
++        <span>Timeline đang trống</span>
++        <small>Kéo action vào đây để bắt đầu.</small>
++    `;
++    elements.timeline.appendChild(empty);
++    elements.timelineEmpty = empty;
++
++    elements.timelineCount.textContent = `${state.timeline.length} action`;
++    elements.pythonPreview.textContent = buildPythonPreview(state.timeline);
++}
++
++function startPaletteDrag(event, pythonFunction) {
++    state.drag = { source: "palette", pythonFunction };
++    event.dataTransfer.effectAllowed = "copy";
++    event.dataTransfer.setData("text/plain", pythonFunction);
++    event.currentTarget.classList.add("is-dragging");
++    createDragPlaceholder();
++}
++
++function startTimelineDrag(event, sourceIndex) {
++    state.drag = {
++        source: "timeline",
++        sourceIndex,
++        pythonFunction: state.timeline[sourceIndex]
++    };
++    event.dataTransfer.effectAllowed = "move";
++    event.dataTransfer.setData("text/plain", state.timeline[sourceIndex]);
++    event.currentTarget.classList.add("is-dragging");
++    createDragPlaceholder(event.currentTarget.nextElementSibling);
++}
++
++function createDragPlaceholder(beforeElement = null) {
++    const placeholder = document.createElement("div");
++    placeholder.className = "drag-placeholder";
++    placeholder.setAttribute("aria-hidden", "true");
++    state.drag.placeholder = placeholder;
++    elements.timelineEmpty.hidden = true;
++    elements.timeline.classList.add("is-dragging-over");
++
++    if (beforeElement && beforeElement !== elements.timelineEmpty) {
++        elements.timeline.insertBefore(placeholder, beforeElement);
++    } else {
++        elements.timeline.appendChild(placeholder);
++    }
++}
++
++function onTimelineDragOver(event) {
++    if (!state.drag) return;
++    event.preventDefault();
++    event.dataTransfer.dropEffect = state.drag.source === "palette" ? "copy" : "move";
++    movePlaceholder(event.clientX, event.clientY);
++}
++
++function movePlaceholder(pointerX, pointerY) {
++    const placeholder = state.drag?.placeholder;
++    if (!placeholder) return;
++
++    const target = getInsertionTarget(pointerX, pointerY);
++    if (target === placeholder || target?.previousElementSibling === placeholder) return;
++
++    // FLIP keeps neighbours moving smoothly while placeholder changes position.
++    const before = rememberItemPositions();
++    if (target) {
++        elements.timeline.insertBefore(placeholder, target);
++    } else {
++        elements.timeline.appendChild(placeholder);
++    }
++    animateItemPositions(before);
++}
++
++function getInsertionTarget(pointerX, pointerY) {
++    const items = [...elements.timeline.querySelectorAll(".timeline-item:not(.is-dragging)")];
++    const currentRow = items.filter((item) => {
++        const rect = item.getBoundingClientRect();
++        return pointerY >= rect.top - rect.height / 2 && pointerY <= rect.bottom + rect.height / 2;
++    });
++    const candidates = currentRow.length ? currentRow : items;
++
++    return candidates.find((item) => {
++        const rect = item.getBoundingClientRect();
++        return pointerX < rect.left + rect.width / 2;
++    }) || null;
++}
++
++function rememberItemPositions() {
++    return new Map(
++        [...elements.timeline.querySelectorAll(".timeline-item:not(.is-dragging)")]
++            .map((item) => [item, item.getBoundingClientRect()])
++    );
++}
++
++function animateItemPositions(before) {
++    before.forEach((previousRect, item) => {
++        const nextRect = item.getBoundingClientRect();
++        const deltaX = previousRect.left - nextRect.left;
++        const deltaY = previousRect.top - nextRect.top;
++        if (!deltaX && !deltaY) return;
++
++        item.style.transition = "none";
++        item.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
++        requestAnimationFrame(() => {
++            item.style.transition = "";
++            item.style.transform = "";
++        });
++    });
++}
++
++function onTimelineDrop(event) {
++    if (!state.drag) return;
++    event.preventDefault();
++
++    const destinationIndex = getPlaceholderIndex();
++    if (state.drag.source === "palette") {
++        state.timeline.splice(destinationIndex, 0, state.drag.pythonFunction);
++        state.selectedTimelineIndex = destinationIndex;
++    } else {
++        state.timeline.splice(state.drag.sourceIndex, 1);
++        state.timeline.splice(destinationIndex, 0, state.drag.pythonFunction);
++        state.selectedTimelineIndex = destinationIndex;
++    }
++
++    clearDragState();
++}
++
++function getPlaceholderIndex() {
++    const placeholder = state.drag?.placeholder;
++    if (!placeholder) return state.timeline.length;
++
++    let index = 0;
++    for (const child of elements.timeline.children) {
++        if (child === placeholder) return index;
++        if (child.classList.contains("timeline-item") && !child.classList.contains("is-dragging")) {
++            index += 1;
++        }
++    }
++    return index;
++}
++
++function clearDragState() {
++    document.querySelectorAll(".is-dragging").forEach((item) => item.classList.remove("is-dragging"));
++    state.drag?.placeholder?.remove();
++    state.drag = null;
++    elements.timeline?.classList.remove("is-dragging-over");
++    renderTimeline();
++}
++
++function onTimelineClick(event) {
++    const removeButton = event.target.closest(".remove-action");
++    const item = event.target.closest(".timeline-item");
++    if (!item) return;
++
++    const index = Number(item.dataset.timelineIndex);
++    if (removeButton) {
++        removeTimelineItem(index);
++        return;
++    }
++
++    state.selectedTimelineIndex = state.selectedTimelineIndex === index ? null : index;
++    renderTimeline();
++}
++
++function removeSelectedTimelineItem() {
++    if (state.selectedTimelineIndex === null) return;
++    removeTimelineItem(state.selectedTimelineIndex);
++}
++
++function removeTimelineItem(index) {
++    if (!Number.isInteger(index) || index < 0 || index >= state.timeline.length) return;
++    state.timeline.splice(index, 1);
++    state.selectedTimelineIndex = null;
++    renderTimeline();
++}
++
++function startHotkeyCapture() {
++    if (state.capturingHotkey) return;
++    state.capturingHotkey = true;
++    updateHotkeyUI();
++    window.addEventListener("keydown", captureKeyboardHotkey, true);
++    window.addEventListener("mousedown", captureMouseHotkey, true);
++}
++
++function captureKeyboardHotkey(event) {
++    if (event.repeat) return;
++    event.preventDefault();
++    event.stopPropagation();
++    if (event.key === "Escape") {
++        stopHotkeyCapture();
++        return;
++    }
++
++    state.hotkey = normaliseKeyboardHotkey(event);
++    stopHotkeyCapture();
++}
++
++function captureMouseHotkey(event) {
++    event.preventDefault();
++    event.stopPropagation();
++    const mouseMap = { 0: "left", 1: "middle", 2: "right" };
++    state.hotkey = mouseMap[event.button] ?? `mouse_${event.button}`;
++
++    const preventNextMouseUp = (e) => {
++        e.preventDefault();
++        e.stopPropagation();
++        window.removeEventListener("mouseup", preventNextMouseUp, true);
++    };
++    const preventNextClick = (e) => {
++        e.preventDefault();
++        e.stopPropagation();
++        window.removeEventListener("click", preventNextClick, true);
++    };
++    window.addEventListener("mouseup", preventNextMouseUp, true);
++    window.addEventListener("click", preventNextClick, true);
++
++    stopHotkeyCapture();
++}
++
++function stopHotkeyCapture() {
++    state.capturingHotkey = false;
++    window.removeEventListener("keydown", captureKeyboardHotkey, true);
++    window.removeEventListener("mousedown", captureMouseHotkey, true);
++    updateHotkeyUI();
++}
++
++function clearHotkey() {
++    state.hotkey = null;
++    stopHotkeyCapture();
++}
++
++function normaliseKeyboardHotkey(event) {
++    const codeMap = {
++        ShiftLeft: "shift",
++        ShiftRight: "shift_r",
++        ControlLeft: "ctrl",
++        ControlRight: "ctrl_r",
++        AltLeft: "alt",
++        AltRight: "alt_gr",
++        MetaLeft: "cmd",
++        MetaRight: "cmd_r",
++        CapsLock: "caps_lock",
++        NumLock: "num_lock",
++        ScrollLock: "scroll_lock",
++        Space: "space",
++        Enter: "enter",
++        Backspace: "backspace",
++        Tab: "tab",
++        Delete: "delete",
++        Insert: "insert",
++        Escape: "esc",
++        Home: "home",
++        End: "end",
++        PageUp: "page_up",
++        PageDown: "page_down",
++        ArrowUp: "up",
++        ArrowDown: "down",
++        ArrowLeft: "arrow_left",
++        ArrowRight: "arrow_right",
++        PrintScreen: "print_screen",
++        Pause: "pause"
++    };
++
++    if (codeMap[event.code]) return codeMap[event.code];
++    if (/^F\d{1,2}$/.test(event.code)) return event.code.toLowerCase();
++    if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
++    if (/^Digit\d$/.test(event.code)) return event.code.slice(5);
++    if (/^Numpad\d$/.test(event.code)) return event.code.slice(6);
++    return event.key.length === 1 ? event.key.toLowerCase() : event.code.toLowerCase();
++}
++
++function updateHotkeyUI() {
++    const { hotkeyCapture } = elements;
++    hotkeyCapture.classList.toggle("is-listening", state.capturingHotkey);
++    hotkeyCapture.classList.toggle("is-set", Boolean(state.hotkey));
++
++    if (state.capturingHotkey) {
++        hotkeyCapture.textContent = "Nhấn phím hoặc nút chuột… Esc để hủy";
++    } else if (state.hotkey) {
++        hotkeyCapture.textContent = hotkeyLabel(state.hotkey);
++    } else {
++        hotkeyCapture.textContent = "Nhấn để gán phím hoặc nút chuột";
++    }
++}
++
++function hotkeyLabel(hotkey) {
++    const labels = {
++        shift: "Shift",
++        shift_r: "Right Shift",
++        ctrl: "Ctrl",
++        ctrl_r: "Right Ctrl",
++        alt: "Alt",
++        alt_gr: "Right Alt",
++        caps_lock: "CapsLock",
++        num_lock: "NumLock",
++        scroll_lock: "ScrollLock",
++        space: "Space",
++        enter: "Enter",
++        esc: "Esc",
++        delete: "Delete"
++    };
++    if (labels[hotkey]) return labels[hotkey];
++    if (/^f\d+$/.test(hotkey)) return hotkey.toUpperCase();
++    if (/^mouse_\d+$/.test(hotkey)) return `Mouse${hotkey.slice(6)}`;
++    if (/^mouse\d+$/.test(hotkey)) return `Mouse${hotkey.slice(5)}`;
++    return hotkey.length === 1 ? hotkey.toUpperCase() : hotkey;
++}
++
++function buildPythonSequence(timeline) {
++    return timeline.flatMap((pythonFunction, index) => (
++        index === timeline.length - 1
++            ? [pythonFunction]
++            : [pythonFunction, "is_no_key_pressed"]
++    ));
++}
++
++function buildPythonPreview(timeline) {
++    if (!timeline.length) return "Chưa có action.";
++    return buildPythonSequence(timeline)
++        .map((pythonFunction) => `${pythonFunction}()`)
++        .join("\n");
++}
++
++async function saveCombo() {
++    const name = elements.comboName.value.trim();
++    if (!name) {
++        showStatus("Nhập Tên Combo trước khi lưu.", "error");
++        elements.comboName.focus();
++        return;
++    }
++    if (!state.timeline.length) {
++        showStatus("Timeline cần ít nhất một action.", "error");
++        elements.timeline.focus();
++        return;
++    }
++
++    const combo = {
++        id: state.comboId,
++        name,
++        hotkey: state.hotkey,
++        timeline: [...state.timeline],
++        pythonSequence: buildPythonSequence(state.timeline)
++    };
++    const customCombos = loadCustomCombos();
++    const existingIndex = customCombos.findIndex((savedCombo) => savedCombo.id === combo.id);
++    if (existingIndex === -1) customCombos.push(combo);
++    else customCombos[existingIndex] = combo;
++
++    localStorage.setItem(CUSTOM_COMBOS_STORAGE, JSON.stringify(customCombos));
++    updateSavedCount();
++
++    showStatus("Đã lưu combo.", "success");
++}
++
++function createNewCombo() {
++    state.comboId = createId();
++    state.timeline = [];
++    state.hotkey = null;
++    state.selectedTimelineIndex = null;
++    elements.comboName.value = "";
++    updateHotkeyUI();
++    renderTimeline();
++    showStatus("Sẵn sàng tạo Combo mới.");
++    elements.comboName.focus();
++}
++
++function loadCustomCombos() {
++    const stored = loadJsonStorage(CUSTOM_COMBOS_STORAGE, []);
++    return Array.isArray(stored) ? stored : [];
++}
++
++function loadJsonStorage(key, fallback) {
++    try {
++        return JSON.parse(localStorage.getItem(key)) ?? fallback;
++    } catch {
++        return fallback;
++    }
++}
++
++function updateSavedCount() {
++    const count = loadCustomCombos().length;
++    elements.savedCount.textContent = `${count} combo đã lưu`;
++}
++
++function showStatus(message, type = "") {
++    elements.saveStatus.textContent = message;
++    elements.saveStatus.className = `save-status${type ? ` is-${type}` : ""}`;
++}
++
++function isTypingInControl(event) {
++    return event.target instanceof HTMLInputElement ||
++        event.target instanceof HTMLTextAreaElement ||
++        event.target instanceof HTMLButtonElement;
++}
++
++function createId() {
++    if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
++    return `combo-${Date.now()}-${Math.random().toString(16).slice(2)}`;
++}
++
++async function loadComboForEdit(id) {
++    const combos = loadCustomCombos();
++    const combo = combos.find(c => c.id === id);
++    if (!combo) {
++        showStatus("Không tìm thấy combo để chỉnh sửa.", "error");
++        return;
++    }
++
++    state.comboId = combo.id;
++    state.timeline = [...(combo.timeline || [])];
++    state.hotkey = combo.hotkey || null;
++    state.selectedTimelineIndex = null;
++    elements.comboName.value = combo.name || "";
++    updateHotkeyUI();
++    renderTimeline();
++    showStatus(`Đang chỉnh sửa: ${combo.name}`);
++}
+diff --git a/src/UI/classic/fe.js b/src/UI/classic/fe.js
+new file mode 100644
+index 0000000..98fd478
+--- /dev/null
++++ b/src/UI/classic/fe.js
+@@ -0,0 +1,308 @@
++const chooseCombo = [
++    // "Combo gảy chan",
++    // "C0:22q223 223 22cd23 25",
++    // "C0:222q 223 223 22c3 223 3",
++    // "C0:qe 2cd23 223 223 2cd23 222",
++    // "C0:222q 2325 22c 225 22",
++    "C0:  Combo Skirk C0 EQA 120fps",
++    "C0:  Combo Skirk C0 EA 120fps",
++    "C0:  Combo Skirk C0 EQA 60fps",
++    "C0:  Combo Mavuika CDCDCF (Full Combo)",
++    "C0:  Combo Arlecchino Overload N2W (GI)",
++]
++
++const STORAGE_KEY = "selectedCombo"
++const SIGN_KEY_STORAGE = "comboSignKeys" // NEW: { comboValue: "KeyName", ... }
++const FPS_STORAGE = "FPS" // NEW: store FPS value
++
++// ── DEBUG HELPER ─────────────────────────────────────────────────────────────
++function showStatusBanner(msg, isError = false) {
++    let banner = document.getElementById('__debugBanner')
++    if (!banner) {
++        banner = document.createElement('div')
++        banner.id = '__debugBanner'
++        banner.style.cssText = [
++            'position:fixed', 'top:0', 'left:0', 'right:0',
++            'padding:6px 12px', 'font-size:12px', 'z-index:9999',
++            'word-break:break-all', 'white-space:pre-wrap'
++        ].join(';')
++        document.body.prepend(banner)
++    }
++    banner.style.background = isError ? '#c0392b' : '#27ae60'
++    banner.style.color = '#fff'
++    banner.textContent = msg
++    if (!isError) setTimeout(() => { if (banner.textContent === msg) banner.remove() }, 3000)
++}
++
++document.addEventListener("DOMContentLoaded", () => {
++    const chooseTb = document.getElementById("chooseTb")
++    const saveBtn = document.getElementById("saveBtn")
++    const bindKeyBtn = document.getElementById("bindKeyBtn")    // NEW
++    const savedKeyBadge = document.getElementById("savedKeyBadge") // NEW
++
++    // ── Populate combo dropdown ──────────────────────────────────────────────
++    chooseCombo.forEach((combo, index) => {
++        const option = document.createElement("option")
++        option.value = combo
++        option.textContent = `Combo ${index + 1}: ${combo}`
++        chooseTb.appendChild(option)
++    })
++
++    const savedCombo = localStorage.getItem(STORAGE_KEY)
++    if (savedCombo && chooseCombo.includes(savedCombo)) {
++        chooseTb.value = savedCombo
++    }
++
++    const fpsInput = document.getElementById("FPS")
++    if (fpsInput) {
++        fpsInput.value = LoadFPS()
++    }
++
++    function LoadFPS() {
++        const savedFPS = localStorage.getItem(FPS_STORAGE)
++        if (savedFPS) {
++            return parseInt(savedFPS, 10)
++        }
++        return 120 // default FPS
++    }
++
++    // ── NEW: Sign Key (bind key) helpers ─────────────────────────────────────
++
++    /** Load map of { comboValue: keyName } from localStorage */
++    function loadSignKeys() {
++        try {
++            return JSON.parse(localStorage.getItem(SIGN_KEY_STORAGE)) || {}
++        } catch {
++            return {}
++        }
++    }
++
++    /** Save the full map back to localStorage */
++    function saveSignKeys(map) {
++        localStorage.setItem(SIGN_KEY_STORAGE, JSON.stringify(map))
++    }
++
++    /** Pending key captured but not yet saved */
++    let pendingKey = null
++
++    /** Update the capture button text and the saved badge for current combo */
++    function refreshBindUI() {
++        const map = loadSignKeys()
++        const combo = chooseTb.value
++        const saved = map[combo]
++
++        if (pendingKey !== null) {
++            // Show pending (unsaved) state
++            bindKeyBtn.textContent = `⌨ ${pendingKey}`
++            bindKeyBtn.classList.add("bind-key-captured")
++            bindKeyBtn.classList.remove("bind-key-listening")
++        } else {
++            bindKeyBtn.textContent = saved ? `⌨ ${saved}` : "Click to bind a key..."
++            bindKeyBtn.classList.toggle("bind-key-captured", !!saved)
++            bindKeyBtn.classList.remove("bind-key-listening")
++        }
++
++        if (saved) {
++            savedKeyBadge.textContent = `Saved: ${saved}`
++            savedKeyBadge.style.display = "inline-block"
++        } else {
++            savedKeyBadge.style.display = "none"
++        }
++    }
++
++    /**
++     * Convert a raw key/button event into a pynput-compatible name string.
++     * Output must match what parse_input(name) in main.py accepts:
++     *   - Button.{name}   → "left", "right", "middle"
++     *   - Key.{name}      → "caps_lock", "f1", "shift", "enter", ...
++     *   - single char     → "a", "1", "q", ...
++     */
++    function resolveKeyName(e) {
++        // ── Mouse ────────────────────────────────────────────────────────────
++        if (e.type === "mousedown") {
++            const mouseMap = { 0: "left", 1: "middle", 2: "right" }
++            return mouseMap[e.button] ?? `mouse_${e.button}`
++        }
++
++        // ── Keyboard: map browser e.code → pynput Key enum name ─────────────
++        const codeMap = {
++            // Modifier keys
++            "ShiftLeft": "shift",
++            "ShiftRight": "shift_r",
++            "ControlLeft": "ctrl",
++            "ControlRight": "ctrl_r",
++            "AltLeft": "alt",
++            "AltRight": "alt_gr",
++            "MetaLeft": "cmd",
++            "MetaRight": "cmd_r",
++
++            // Toggle keys
++            "CapsLock": "caps_lock",
++            "NumLock": "num_lock",
++            "ScrollLock": "scroll_lock",
++
++            // Whitespace / editing
++            "Space": "space",
++            "Enter": "enter",
++            "Backspace": "backspace",
++            "Tab": "tab",
++            "Escape": "esc",
++            "Delete": "delete",
++            "Insert": "insert",
++
++            // Navigation
++            "Home": "home",
++            "End": "end",
++            "PageUp": "page_up",
++            "PageDown": "page_down",
++            "ArrowUp": "up",
++            "ArrowDown": "down",
++            "ArrowLeft": "arrow_left",
++            "ArrowRight": "arrow_right",
++
++            // System
++            "PrintScreen": "print_screen",
++            "Pause": "pause",
++
++            // Function keys F1–F20
++            "F1": "f1", "F2": "f2", "F3": "f3", "F4": "f4", "F5": "f5",
++            "F6": "f6", "F7": "f7", "F8": "f8", "F9": "f9", "F10": "f10",
++            "F11": "f11", "F12": "f12", "F13": "f13", "F14": "f14", "F15": "f15",
++            "F16": "f16", "F17": "f17", "F18": "f18", "F19": "f19", "F20": "f20",
++
++            // Mouse side buttons
++            "MouseBack": "x1",
++            "MouseForward": "x2",
++        };
++
++        if (codeMap[e.code]) return codeMap[e.code]
++
++        // ── Regular character keys: KeyA→"a", Digit1→"1" ────────────────────
++        if (/^Key[A-Z]$/.test(e.code)) return e.code[3].toLowerCase()  // "KeyA" → "a"
++        if (/^Digit[0-9]$/.test(e.code)) return e.code[5]                // "Digit3" → "3"
++
++        // ── Numpad ───────────────────────────────────────────────────────────
++        if (/^Numpad\d$/.test(e.code)) return e.code[6]                // "Numpad5" → "5"
++
++        // ── Fallback: dùng e.key nếu là ký tự đơn ───────────────────────────
++        if (e.key && e.key.length === 1) return e.key.toLowerCase()
++
++        return e.code ?? e.key
++    }
++
++
++    /** Start listening for the next key/mouse press */
++    function startCapture() {
++        bindKeyBtn.textContent = "Press any key or mouse button... (ESC to clear)"
++        bindKeyBtn.classList.add("bind-key-listening")
++        bindKeyBtn.classList.remove("bind-key-captured")
++        savedKeyBadge.style.display = "none"
++        pendingKey = null
++
++        function preventNextMouseUp(e) {
++            e.preventDefault()
++            e.stopPropagation()
++            window.removeEventListener("mouseup", preventNextMouseUp, true)
++        }
++
++        function preventNextClick(e) {
++            e.preventDefault()
++            e.stopPropagation()
++            window.removeEventListener("click", preventNextClick, true)
++        }
++
++        function onCapture(e) {
++            e.preventDefault()
++            e.stopPropagation()
++
++            // Remove both listeners immediately
++            window.removeEventListener("keydown", onCapture, true)
++            window.removeEventListener("mousedown", onCapture, true)
++
++            if (e.type === "mousedown") {
++                window.addEventListener("mouseup", preventNextMouseUp, true)
++                window.addEventListener("click", preventNextClick, true)
++            }
++
++            // ESC → xoá bind đã lưu của combo này
++            if (e.type === "keydown" && e.code === "Escape") {
++                const map = loadSignKeys()
++                delete map[chooseTb.value]
++                saveSignKeys(map)
++                refreshBindUI()  // UI revert về idle (không có bind)
++                return
++            }
++
++            pendingKey = resolveKeyName(e)
++            refreshBindUI()
++        }
++
++        window.addEventListener("keydown", onCapture, true)
++        window.addEventListener("mousedown", onCapture, true)
++    }
++
++    bindKeyBtn.addEventListener("click", () => {
++        // If already listening, ignore (will be captured by window listener)
++        if (bindKeyBtn.classList.contains("bind-key-listening")) return
++        startCapture()
++    })
++
++    // When user switches combo, reset pending key and refresh UI
++    chooseTb.addEventListener("change", () => {
++        pendingKey = null
++        refreshBindUI()
++    })
++
++    // Show bind UI on page load
++    refreshBindUI()
++
++    const runBtn = document.getElementById('runBtn')
++    let active = false
++    function setActive(value) {
++        active = value
++        runBtn.textContent = value ? '⏹ STOP' : '▶ RUN'
++        runBtn.classList.toggle('run-active', value)
++        for (const el of [chooseTb, fpsInput, saveBtn, bindKeyBtn]) el.disabled = value
++    }
++
++    function save() {
++        if (!fpsInput.value || !fpsInput.reportValidity()) throw Error('FPS phải từ 1 đến 1000')
++        const map = loadSignKeys()
++        if (pendingKey !== null) map[chooseTb.value] = pendingKey
++        const customCombos = JSON.parse(localStorage.getItem('customCombos') || '[]')
++        saveSignKeys(map)
++        pendingKey = null
++        localStorage.setItem(STORAGE_KEY, chooseTb.value)
++        localStorage.setItem(FPS_STORAGE, fpsInput.value)
++        refreshBindUI()
++        return {comboSignKeys: map, FPS: Number(fpsInput.value), customCombos}
++    }
++
++    saveBtn.onclick = () => {
++        try { save(); showStatusBanner('Đã lưu cấu hình') }
++        catch (err) { showStatusBanner(err.message, true) }
++    }
++
++    window.macro?.onStop(error => {
++        setActive(false)
++        showStatusBanner(error || 'Đã dừng macro', Boolean(error))
++    })
++    runBtn.onclick = async () => {
++        runBtn.disabled = true
++        try {
++            if (active) {
++                await window.macro.stop()
++                setActive(false)
++            } else {
++                await window.macro.start(save())
++                setActive(true)
++                showStatusBanner('Đã bật. Giữ phím trong game để chạy. F12 để dừng.')
++            }
++        } catch (err) {
++            setActive(false)
++            showStatusBanner(err.message, true)
++        } finally {
++            runBtn.disabled = false
++        }
++    }
++})
+diff --git a/src/UI/classic/index.html b/src/UI/classic/index.html
+new file mode 100644
+index 0000000..46ccc8c
+--- /dev/null
++++ b/src/UI/classic/index.html
+@@ -0,0 +1,48 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'">
++    <meta charset="UTF-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1.0">
++    <title>Skirk Macro</title>
++    <link rel="stylesheet" href="style.css">
++    <link rel="stylesheet" href="nav.css">
++</head>
++<body>
++    <div class="logo">
++        <img src="../icon.png" alt="Logo">
++    </div>
++
++    <div class="scrolldown">
++        <label for="chooseTb">Chọn 1 combo</label>
++        <select name="Combo" id="chooseTb"></select>
++    </div>
++    <div class="fps-section">
++        <label for="FPS">FPS</label>
++        <input type="number" id="FPS" name="FPS" min="1" max="1000" value="120">
++    </div>
++    <!-- NEW: Bind Key Widget -->
++    <div class="bind-key-section">
++        <label class="bind-key-label" for="bindKeyBtn">Phím kích hoạt</label>
++        <div class="bind-key-row">
++            <button id="bindKeyBtn" class="bind-key-btn" type="button">Click to bind a key...</button>
++            <span id="savedKeyBadge" class="saved-key-badge" style="display:none;"></span>
++        </div>
++    </div>
++
++    <!-- NEW: Run Button -->
++    <small>Giữ phím trong game để chạy · F12 hoặc chuyển trang để tắt · Esc khi gán để xóa</small>
++    <div class="run-section">
++        <button id="runBtn" class="run-btn" type="button">▶ RUN</button>
++    </div>
++
++    <div class="button">
++        <button id="saveBtn" type="button">SAVE</button>
++    </div>
++
++
++
++    <script src="nav.js"></script>
++    <script src="./fe.js"></script>
++</body>
++</html>
+diff --git a/src/UI/classic/manage.css b/src/UI/classic/manage.css
+new file mode 100644
+index 0000000..d501e48
+--- /dev/null
++++ b/src/UI/classic/manage.css
+@@ -0,0 +1,355 @@
++:root {
++    color-scheme: dark;
++    --background: #090d16;
++    --panel: rgba(19, 27, 43, 0.94);
++    --panel-muted: #121b2b;
++    --border: rgba(148, 163, 184, 0.18);
++    --border-strong: rgba(45, 212, 191, 0.52);
++    --text: #e7edf8;
++    --muted: #8fa0ba;
++    --teal: #2dd4bf;
++    --teal-deep: #0f766e;
++    --purple: #a78bfa;
++    --danger: #fb7185;
++    --focus: #67e8f9;
++}
++
++* { box-sizing: border-box; }
++
++body {
++    min-width: 320px;
++    min-height: 100vh;
++    margin: 0;
++    color: var(--text);
++    background:
++        radial-gradient(circle at 0 0, rgba(45, 212, 191, 0.14), transparent 30rem),
++        radial-gradient(circle at 100% 20%, rgba(124, 58, 237, 0.16), transparent 25rem),
++        var(--background);
++    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
++}
++
++button, input { font: inherit; }
++button { border: 0; }
++
++button:focus-visible {
++    outline: 2px solid var(--focus);
++    outline-offset: 3px;
++}
++
++.manage-app {
++    width: min(920px, 100%);
++    min-height: 100vh;
++    margin: 0 auto;
++    padding: clamp(22px, 4vw, 44px) clamp(16px, 4vw, 40px) 48px;
++}
++
++.page-header {
++    display: flex;
++    align-items: center;
++    justify-content: space-between;
++    gap: 20px;
++    margin-bottom: 24px;
++}
++
++.eyebrow {
++    margin: 0;
++    color: var(--teal);
++    font-size: 0.68rem;
++    font-weight: 800;
++    letter-spacing: 0.14em;
++}
++
++h1, h2, p { margin-top: 0; }
++
++h1 {
++    margin-bottom: 7px;
++    font-size: clamp(1.65rem, 5vw, 2.3rem);
++    letter-spacing: -0.045em;
++}
++
++.subtitle {
++    color: var(--muted);
++    margin-bottom: 0;
++    font-size: 0.92rem;
++}
++
++/* Combo List */
++.combo-list {
++    display: flex;
++    flex-direction: column;
++    gap: 12px;
++}
++
++.combo-card {
++    display: flex;
++    align-items: center;
++    gap: 16px;
++    padding: 18px 20px;
++    border: 1px solid var(--border);
++    border-radius: 14px;
++    background: linear-gradient(145deg, rgba(29, 39, 60, 0.95), var(--panel));
++    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
++    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
++}
++
++.combo-card:hover {
++    border-color: rgba(45, 212, 191, 0.35);
++    box-shadow: 0 14px 35px rgba(0, 0, 0, 0.22);
++    transform: translateY(-1px);
++}
++
++.combo-info {
++    flex: 1;
++    min-width: 0;
++}
++
++.combo-name {
++    margin: 0 0 4px;
++    font-size: 1rem;
++    font-weight: 700;
++    color: var(--text);
++    white-space: nowrap;
++    overflow: hidden;
++    text-overflow: ellipsis;
++}
++
++.combo-meta {
++    display: flex;
++    align-items: center;
++    gap: 12px;
++    color: var(--muted);
++    font-size: 0.78rem;
++}
++
++.combo-hotkey {
++    display: inline-flex;
++    align-items: center;
++    gap: 4px;
++    padding: 2px 8px;
++    border-radius: 6px;
++    font-size: 0.72rem;
++    font-weight: 700;
++    font-family: "Cascadia Code", Consolas, monospace;
++}
++
++.combo-hotkey.has-key {
++    color: #ede9fe;
++    background: rgba(91, 66, 159, 0.28);
++    border: 1px solid rgba(167, 139, 250, 0.4);
++}
++
++.combo-hotkey.no-key {
++    color: #71819a;
++    background: rgba(15, 20, 30, 0.5);
++    border: 1px solid rgba(148, 163, 184, 0.15);
++}
++
++.combo-actions-count {
++    color: var(--muted);
++}
++
++.combo-timeline-preview {
++    display: flex;
++    flex-wrap: wrap;
++    gap: 4px;
++    margin-top: 8px;
++}
++
++.preview-tag {
++    display: inline-block;
++    padding: 2px 7px;
++    border-radius: 5px;
++    font-size: 0.68rem;
++    font-weight: 600;
++    color: #d8fffb;
++    background: rgba(11, 94, 92, 0.45);
++    border: 1px solid rgba(45, 212, 191, 0.22);
++}
++
++.combo-card-actions {
++    display: flex;
++    gap: 6px;
++    flex-shrink: 0;
++}
++
++.btn-edit,
++.btn-delete {
++    display: inline-flex;
++    align-items: center;
++    justify-content: center;
++    min-height: 36px;
++    padding: 0 12px;
++    border-radius: 8px;
++    font-size: 0.78rem;
++    font-weight: 600;
++    cursor: pointer;
++    transition: all 160ms ease;
++}
++
++.btn-edit {
++    color: #d7e5f7;
++    border: 1px solid var(--border);
++    background: rgba(27, 39, 60, 0.68);
++}
++
++.btn-edit:hover {
++    color: var(--teal);
++    border-color: rgba(45, 212, 191, 0.4);
++    background: rgba(45, 212, 191, 0.08);
++}
++
++.btn-delete {
++    color: #fda4af;
++    border: 1px solid rgba(251, 113, 133, 0.25);
++    background: rgba(127, 29, 29, 0.2);
++}
++
++.btn-delete:hover {
++    color: white;
++    background: rgba(244, 63, 94, 0.55);
++    border-color: rgba(244, 63, 94, 0.6);
++}
++
++/* Primary & Secondary buttons */
++.primary-button,
++.secondary-button {
++    display: inline-flex;
++    align-items: center;
++    min-height: 40px;
++    padding: 0 14px;
++    cursor: pointer;
++    border-radius: 10px;
++    font-weight: 750;
++    text-decoration: none;
++    transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
++}
++
++.primary-button {
++    color: #03201e;
++    background: linear-gradient(135deg, #5eead4, #2dd4bf);
++    box-shadow: 0 8px 20px rgba(20, 184, 166, 0.25);
++}
++
++.primary-button:hover {
++    transform: translateY(-1px);
++    box-shadow: 0 11px 25px rgba(20, 184, 166, 0.36);
++}
++
++.secondary-button {
++    color: #d7e5f7;
++    border: 1px solid var(--border);
++    background: rgba(27, 39, 60, 0.68);
++}
++
++.secondary-button:hover {
++    transform: translateY(-1px);
++    background: rgba(47, 64, 91, 0.92);
++}
++
++.danger-button {
++    display: inline-flex;
++    align-items: center;
++    min-height: 40px;
++    padding: 0 14px;
++    cursor: pointer;
++    border-radius: 10px;
++    font-weight: 750;
++    color: white;
++    background: linear-gradient(135deg, #f43f5e, #e11d48);
++    box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
++    transition: transform 160ms ease, box-shadow 160ms ease;
++}
++
++.danger-button:hover {
++    transform: translateY(-1px);
++    box-shadow: 0 11px 25px rgba(225, 29, 72, 0.4);
++}
++
++/* Empty state */
++.empty-state {
++    display: flex;
++    flex-direction: column;
++    align-items: center;
++    gap: 10px;
++    padding: 60px 20px;
++    color: var(--muted);
++    text-align: center;
++}
++
++.empty-state .empty-icon {
++    font-size: 3rem;
++}
++
++.empty-state p {
++    margin: 0;
++    font-size: 1rem;
++}
++
++/* Modal */
++.modal-overlay {
++    position: fixed;
++    inset: 0;
++    display: flex;
++    align-items: center;
++    justify-content: center;
++    background: rgba(0, 0, 0, 0.65);
++    backdrop-filter: blur(4px);
++    z-index: 1000;
++}
++
++.modal-overlay[hidden] { display: none; }
++
++.modal {
++    width: min(400px, 90%);
++    padding: 28px;
++    border: 1px solid var(--border);
++    border-radius: 18px;
++    background: linear-gradient(145deg, rgba(29, 39, 60, 0.98), rgba(19, 27, 43, 0.99));
++    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4);
++}
++
++.modal h3 {
++    margin: 0 0 8px;
++    font-size: 1.15rem;
++}
++
++.modal p {
++    margin: 0 0 20px;
++    color: var(--muted);
++    font-size: 0.88rem;
++}
++
++.modal-actions {
++    display: flex;
++    justify-content: flex-end;
++    gap: 8px;
++}
++
++/* Status toast */
++.toast {
++    position: fixed;
++    bottom: 24px;
++    right: 24px;
++    padding: 12px 20px;
++    border-radius: 10px;
++    font-size: 0.82rem;
++    font-weight: 600;
++    color: white;
++    background: rgba(15, 118, 110, 0.92);
++    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
++    transform: translateY(0);
++    opacity: 1;
++    transition: all 300ms ease;
++    z-index: 2000;
++}
++
++.toast.is-error {
++    background: rgba(190, 18, 60, 0.92);
++}
++
++.toast.is-hidden {
++    transform: translateY(20px);
++    opacity: 0;
++    pointer-events: none;
++}
++.empty-state[hidden] { display: none }
+diff --git a/src/UI/classic/manage.html b/src/UI/classic/manage.html
+new file mode 100644
+index 0000000..5b96f53
+--- /dev/null
++++ b/src/UI/classic/manage.html
+@@ -0,0 +1,46 @@
++<!DOCTYPE html>
++<html lang="vi">
++<head>
++    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'">
++    <meta charset="UTF-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1.0">
++    <meta name="color-scheme" content="dark">
++    <title>Quản lý Combo | Skirk Macro</title>
++    <link rel="stylesheet" href="nav.css">
++    <link rel="stylesheet" href="manage.css">
++</head>
++<body>
++    <main class="manage-app">
++        <header class="page-header">
++            <div>
++                <p class="eyebrow">SKIRK MACRO / QUẢN LÝ</p>
++                <h1>Custom Combo đã lưu</h1>
++                <p class="subtitle">Xem, chỉnh sửa và xóa các combo bạn đã tạo.</p>
++            </div>
++            <a href="cuscombo.html" class="primary-button" id="createNewBtn">+ Tạo Combo mới</a>
++        </header>
++
++        <div id="comboList" class="combo-list"></div>
++        <div id="emptyState" class="empty-state" hidden>
++            <span class="empty-icon">📭</span>
++            <p>Chưa có Custom Combo nào.</p>
++            <a href="cuscombo.html" class="primary-button">Tạo Combo đầu tiên</a>
++        </div>
++
++        <!-- Delete confirmation modal -->
++        <div id="deleteModal" class="modal-overlay" hidden>
++            <div class="modal">
++                <h3>Xóa Combo?</h3>
++                <p id="deleteModalText">Bạn có chắc muốn xóa combo này?</p>
++                <div class="modal-actions">
++                    <button id="cancelDelete" class="secondary-button" type="button">Hủy</button>
++                    <button id="confirmDelete" class="danger-button" type="button">Xóa</button>
++                </div>
++            </div>
++        </div>
++    </main>
++
++    <script src="nav.js"></script>
++    <script src="manage.js"></script>
++</body>
++</html>
+diff --git a/src/UI/classic/manage.js b/src/UI/classic/manage.js
+new file mode 100644
+index 0000000..5ecd648
+--- /dev/null
++++ b/src/UI/classic/manage.js
+@@ -0,0 +1,153 @@
++const COMBO_ACTIONS = Object.freeze([
++    ...["q","c","d","cd","cdf","click","click2"].map(k => ({label:"Mav "+k, pythonFunction:"mav_b_"+k})),
++    ...[50,100,150,200,300,500,1000].map(ms => ({label:ms+" ms", pythonFunction:"wait_"+ms})),
++    { label: "n3w", pythonFunction: "skk3aw" },
++    { label: "n2", pythonFunction: "skk2a" },
++    { label: "n2d", pythonFunction: "skk2as" },
++    { label: "n3d", pythonFunction: "skk3as" },
++    { label: "n2c", pythonFunction: "skk2az" },
++    { label: "n2cd", pythonFunction: "skk2azs" },
++    { label: "n2cd_slow", pythonFunction: "skk2azs_slow" },
++    { label: "n2q", pythonFunction: "skk2aq" },
++    { label: "E", pythonFunction: "skke" },
++    { label: "n5", pythonFunction: "skk5a" },
++    { label: "n5d", pythonFunction: "skk5as" }
++]);
++
++const ACTION_LABEL_MAP = new Map(
++    COMBO_ACTIONS.map(a => [a.pythonFunction, a.label])
++);
++
++
++
++let allCombos = [];
++
++let pendingDeleteId = null;
++
++const el = {};
++
++document.addEventListener("DOMContentLoaded", async () => {
++    Object.assign(el, {
++        comboList: document.getElementById("comboList"),
++        emptyState: document.getElementById("emptyState"),
++        deleteModal: document.getElementById("deleteModal"),
++        deleteModalText: document.getElementById("deleteModalText"),
++        cancelDelete: document.getElementById("cancelDelete"),
++        confirmDelete: document.getElementById("confirmDelete")
++    });
++
++    el.cancelDelete.addEventListener("click", closeDeleteModal);
++    el.confirmDelete.addEventListener("click", confirmDeleteCombo);
++    el.deleteModal.addEventListener("click", (e) => {
++        if (e.target === el.deleteModal) closeDeleteModal();
++    });
++
++    await loadCombos();
++    renderCombos();
++});
++
++async function loadCombos() {
++    allCombos = JSON.parse(localStorage.getItem("customCombos") || "[]");
++}
++
++function renderCombos() {
++    el.comboList.innerHTML = "";
++    el.emptyState.hidden = allCombos.length > 0;
++
++    allCombos.forEach((combo) => {
++        const card = document.createElement("div");
++        card.className = "combo-card";
++        card.dataset.id = combo.id;
++
++        const hotkeyDisplay = combo.hotkey
++            ? `<span class="combo-hotkey has-key">⌨ ${escapeHtml(formatHotkey(combo.hotkey))}</span>`
++            : `<span class="combo-hotkey no-key">Chưa gán phím</span>`;
++
++        const timelineTags = (combo.timeline || []).map(fn => {
++            const label = ACTION_LABEL_MAP.get(fn) || fn;
++            return `<span class="preview-tag">${escapeHtml(label)}</span>`;
++        }).join("");
++
++        card.innerHTML = `
++            <div class="combo-info">
++                <h3 class="combo-name">${escapeHtml(combo.name || "Unnamed")}</h3>
++                <div class="combo-meta">
++                    ${hotkeyDisplay}
++                    <span class="combo-actions-count">${(combo.timeline || []).length} action</span>
++                </div>
++                <div class="combo-timeline-preview">${timelineTags}</div>
++            </div>
++            <div class="combo-card-actions">
++                <button class="btn-edit" type="button">✏️ Sửa</button>
++                <button class="btn-delete" type="button">🗑 Xóa</button>
++            </div>
++        `;
++
++        card.querySelector(".btn-edit").addEventListener("click", () => editCombo(combo.id));
++        card.querySelector(".btn-delete").addEventListener("click", () => openDeleteModal(combo.id, combo.name));
++
++        el.comboList.appendChild(card);
++    });
++}
++
++function editCombo(id) {
++    window.location.href = `cuscombo.html?edit=${id}`;
++}
++
++function openDeleteModal(id, name) {
++    pendingDeleteId = id;
++    el.deleteModalText.textContent = `Bạn có chắc muốn xóa combo "${name || 'Unnamed'}"?`;
++    el.deleteModal.hidden = false;
++}
++
++function closeDeleteModal() {
++    pendingDeleteId = null;
++    el.deleteModal.hidden = true;
++}
++
++async function confirmDeleteCombo() {
++    if (!pendingDeleteId) return;
++    const id = pendingDeleteId;
++    closeDeleteModal();
++
++    allCombos = allCombos.filter(c => c.id !== id);
++
++    localStorage.setItem("customCombos", JSON.stringify(allCombos));
++    renderCombos();
++
++    showToast("Đã xóa combo.");
++}
++
++function formatHotkey(hotkey) {
++    if (!hotkey) return "";
++    const labels = {
++        shift: "Shift", ctrl: "Ctrl", alt: "Alt", caps_lock: "CapsLock",
++        space: "Space", enter: "Enter", esc: "Esc", delete: "Delete"
++    };
++    if (labels[hotkey]) return labels[hotkey];
++    if (/^f\d+$/.test(hotkey)) return hotkey.toUpperCase();
++    if (/^mouse_\d+$/.test(hotkey)) return `Mouse${hotkey.slice(6)}`;
++    if (/^mouse\d+$/.test(hotkey)) return `Mouse${hotkey.slice(5)}`;
++    return hotkey.length === 1 ? hotkey.toUpperCase() : hotkey;
++}
++
++function escapeHtml(str) {
++    const div = document.createElement("div");
++    div.textContent = str;
++    return div.innerHTML;
++}
++
++function showToast(message, isError = false) {
++    const existing = document.querySelector(".toast");
++    if (existing) existing.remove();
++
++    const toast = document.createElement("div");
++    toast.className = `toast${isError ? " is-error" : ""}`;
++    toast.textContent = message;
++    document.body.appendChild(toast);
++
++    setTimeout(() => {
++        toast.classList.add("is-hidden");
++        setTimeout(() => toast.remove(), 350);
++    }, 2500);
++}
+diff --git a/src/UI/classic/nav.css b/src/UI/classic/nav.css
+new file mode 100644
+index 0000000..89d30dc
+--- /dev/null
++++ b/src/UI/classic/nav.css
+@@ -0,0 +1,105 @@
++@font-face {
++    font-family: myFont;
++    src: url(../fonts/Monsterat.ttf)
++}
++
++*{
++    font-family: myFont;
++}
++
++/* Sidebar Navigation */
++.app-layout {
++    display: flex;
++    min-height: 100vh;
++}
++
++.sidebar {
++    position: fixed;
++    top: 0;
++    left: 0;
++    width: 200px;
++    height: 100vh;
++    background: linear-gradient(180deg, #0c1220 0%, #090d16 100%);
++    border-right: 1px solid rgba(148, 163, 184, 0.12);
++    display: flex;
++    flex-direction: column;
++    z-index: 100;
++    padding: 0;
++}
++
++.sidebar-logo {
++    padding: 20px 16px 16px;
++    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
++    text-align: center;
++}
++
++.sidebar-logo img {
++    width: 80px;
++    height: auto;
++    opacity: 0.9;
++}
++
++.sidebar-logo span {
++    display: block;
++    margin-top: 6px;
++    color: #8fa0ba;
++    font-size: 0.65rem;
++    font-weight: 700;
++    letter-spacing: 0.18em;
++    text-transform: uppercase;
++}
++
++.sidebar-nav {
++    flex: 1;
++    padding: 12px 8px;
++    display: flex;
++    flex-direction: column;
++    gap: 2px;
++}
++
++.nav-link {
++    display: flex;
++    align-items: center;
++    gap: 10px;
++    padding: 10px 12px;
++    border-radius: 8px;
++    color: #8fa0ba;
++    text-decoration: none;
++    font-size: 0.82rem;
++    font-weight: 500;
++    transition: all 180ms ease;
++    cursor: pointer;
++}
++
++.nav-link:hover {
++    color: #e7edf8;
++    background: rgba(45, 212, 191, 0.08);
++}
++
++.nav-link.active {
++    color: #2dd4bf;
++    background: rgba(45, 212, 191, 0.12);
++    font-weight: 700;
++}
++
++.nav-link .nav-icon {
++    font-size: 1.1rem;
++    width: 24px;
++    text-align: center;
++}
++
++.sidebar-footer {
++    padding: 12px 16px;
++    border-top: 1px solid rgba(148, 163, 184, 0.1);
++    color: #5a6a80;
++    font-size: 0.65rem;
++    text-align: center;
++}
++
++.main-content {
++    flex: 1;
++    margin-left: 200px;
++    min-height: 100vh;
++}
++.main-content { min-width:0 }
++.sidebar { overflow-y:auto }
+diff --git a/src/UI/classic/nav.js b/src/UI/classic/nav.js
+new file mode 100644
+index 0000000..955f377
+--- /dev/null
++++ b/src/UI/classic/nav.js
+@@ -0,0 +1,37 @@
++document.addEventListener("DOMContentLoaded", () => {
++    const currentPage = window.location.pathname.split("/").pop() || "index.html";
++
++    const pages = [
++        { href: "index.html", icon: "🎮", label: "Combo chính" },
++        { href: "cuscombo.html", icon: "✨", label: "Tạo Custom Combo" },
++        { href: "manage.html", icon: "📋", label: "Quản lý Combo" }
++    ];
++
++    const nav = document.createElement("aside");
++    nav.className = "sidebar";
++    nav.innerHTML = `
++        <div class="sidebar-logo">
++            <img src="../icon.png" alt="Skirk Macro">
++            <span>Skirk Macro</span>
++        </div>
++        <nav class="sidebar-nav">
++            ${pages.map(p => `
++                <a href="${p.href}" class="nav-link${currentPage === p.href ? ' active' : ''}">
++                    <span class="nav-icon">${p.icon}</span>
++                    <span>${p.label}</span>
++                </a>
++            `).join("")}
++        </nav>
++        <div class="sidebar-footer">Skirk Macro 1.2.3 · Classic</div>
++    `;
++
++    // Wrap existing body content in main-content div
++    const mainContent = document.createElement("div");
++    mainContent.className = "main-content";
++    while (document.body.firstChild) {
++        mainContent.appendChild(document.body.firstChild);
++    }
++    document.body.appendChild(nav);
++    document.body.appendChild(mainContent);
++    document.body.classList.add("app-layout");
++});
+diff --git a/src/UI/classic/style.css b/src/UI/classic/style.css
+new file mode 100644
+index 0000000..c2c2b17
+--- /dev/null
++++ b/src/UI/classic/style.css
+@@ -0,0 +1,217 @@
++* {
++    box-sizing: border-box;
++}
++
++:root {
++    color-scheme: dark;
++    --background: #090d16;
++    --panel: rgba(19, 27, 43, 0.94);
++    --border: rgba(148, 163, 184, 0.18);
++    --text: #e7edf8;
++    --muted: #8fa0ba;
++    --teal: #2dd4bf;
++    --teal-deep: #0f766e;
++}
++
++body {
++    background:
++        radial-gradient(circle at 0 0, rgba(45, 212, 191, 0.14), transparent 30rem),
++        radial-gradient(circle at 100% 20%, rgba(124, 58, 237, 0.16), transparent 25rem),
++        var(--background);
++    margin: 0;
++    min-height: 100vh;
++    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
++    color: var(--text);
++}
++
++.main-content {
++    display: flex;
++    flex-direction: column;
++    align-items: center;
++    padding: 40px 20px 60px;
++    gap: 16px;
++}
++
++.logo {
++    text-align: center;
++    color: white;
++    font-size: 50px;
++}
++
++.logo img {
++    width: 200px;
++}
++
++.scrolldown {
++    text-align: center;
++    color: white;
++    font-size: 20px;
++    width: 320px;
++}
++
++.scrolldown label {
++    display: block;
++    margin-bottom: 8px;
++}
++
++.scrolldown select {
++    display: block;
++    width: 100%;
++    margin-top: 8px;
++    min-width: 320px;
++    padding: 6px 8px;
++    background-color: rgb(30, 30, 30);
++    color: white;
++    border: 1px solid rgb(0, 141, 141);
++    font-size: 16px;
++    border-radius: 4px;
++}
++
++.fps-section {
++    display: flex;
++    flex-direction: column;
++    gap: 6px;
++    color: rgb(0, 180, 180);
++    width: 320px;
++}
++
++.fps-section input {
++    background-color: rgb(20, 20, 20);
++    color: rgb(160, 160, 160);
++    border: 1px solid rgb(80, 80, 80);
++    font-size: 13px;
++    padding: 5px 14px;
++    border-radius: 4px;
++}
++
++.fps-section label {
++    float: left;
++}
++
++/* Bind Key Widget */
++.bind-key-section {
++    display: flex;
++    flex-direction: column;
++    gap: 6px;
++    width: 320px;
++}
++
++.bind-key-label {
++    color: rgb(0, 180, 180);
++    font-size: 13px;
++    font-weight: bold;
++    text-transform: uppercase;
++    letter-spacing: 1px;
++    float: left;
++}
++
++.bind-key-row {
++    display: flex;
++    align-items: center;
++    gap: 10px;
++}
++
++/* Default / idle state */
++.bind-key-btn {
++    background-color: rgb(20, 20, 20);
++    color: rgb(160, 160, 160);
++    border: 1px dashed rgb(80, 80, 80);
++    font-size: 13px;
++    padding: 5px 14px;
++    border-radius: 4px;
++    cursor: pointer;
++    font-family: monospace;
++    transition: all 0.2s ease;
++    min-width: 200px;
++    text-align: left;
++}
++
++/* Listening for key press */
++.bind-key-btn.bind-key-listening {
++    background-color: rgb(40, 20, 0);
++    color: rgb(255, 180, 0);
++    border: 1px solid rgb(255, 180, 0);
++    animation: pulse-listen 0.8s ease-in-out infinite alternate;
++}
++
++/* Key captured (pending save) */
++.bind-key-btn.bind-key-captured {
++    background-color: rgb(0, 40, 40);
++    color: rgb(0, 220, 220);
++    border: 1px solid rgb(0, 141, 141);
++}
++
++@keyframes pulse-listen {
++    from { box-shadow: 0 0 0px rgb(255, 180, 0); }
++    to   { box-shadow: 0 0 8px rgb(255, 180, 0); }
++}
++
++/* Saved badge shown after save */
++.saved-key-badge {
++    background-color: rgb(0, 60, 0);
++    color: rgb(80, 220, 80);
++    border: 1px solid rgb(0, 160, 0);
++    font-size: 12px;
++    padding: 3px 10px;
++    border-radius: 4px;
++    font-family: monospace;
++}
++
++/* Run Button */
++.run-section {
++    text-align: center;
++}
++
++.run-btn {
++    background-color: rgb(15, 15, 15);
++    color: rgb(100, 100, 100);
++    border: 1px solid rgb(50, 50, 50);
++    font-size: 15px;
++    padding: 8px 20px;
++    border-radius: 4px;
++    cursor: pointer;
++    font-family: monospace;
++    letter-spacing: 2px;
++    transition: all 0.2s ease;
++    min-width: 110px;
++}
++
++.run-btn:hover {
++    border-color: rgb(0, 200, 0);
++    color: rgb(0, 200, 0);
++}
++
++.run-btn.run-active {
++    background-color: rgb(0, 50, 0);
++    color: rgb(80, 255, 80);
++    border: 1px solid rgb(0, 200, 0);
++    box-shadow: 0 0 12px rgb(0, 180, 0);
++    animation: pulse-run 1.2s ease-in-out infinite alternate;
++}
++
++@keyframes pulse-run {
++    from { box-shadow: 0 0 6px  rgb(0, 160, 0); }
++    to   { box-shadow: 0 0 18px rgb(0, 220, 0); }
++}
++
++.button {
++    text-align: center;
++}
++
++.button button {
++    background-color: rgb(0, 141, 141);
++    color: white;
++    font-size: 15px;
++    padding: 8px 16px;
++    cursor: pointer;
++    border: none;
++    border-radius: 4px;
++    transition: background-color 0.2s ease;
++}
++
++.button button:hover {
++    background-color: rgb(0, 170, 170);
++}
++.logo img { width: 108px }
++.main-content { padding: 22px 16px; gap: 12px }
++small { text-align:center; color:#b8c6d6 }
+diff --git a/src/UI/main.js b/src/UI/main.js
+index 065b5ed..b7f747c 100644
+--- a/src/UI/main.js
++++ b/src/UI/main.js
+@@ -2,11 +2,6 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+ const path = require('path');
+ const fs = require('fs');
+ 
+-// ── Win10 / older GPU compatibility flags ─────────────────────────────────────
+-app.commandLine.appendSwitch('disable-gpu-sandbox');
+-app.commandLine.appendSwitch('disable-software-rasterizer');
+-app.commandLine.appendSwitch('ignore-gpu-blocklist');
+-app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder');
+ 
+ let mainWin = null;
+ 
+@@ -60,41 +55,52 @@ app.on('second-instance', () => {
+     showMainWindow();
+ });
+ 
+-// ── Backend & IPC đã bị vô hiệu hoá ───────────────────────────────────────────
+-const DISABLED_RESPONSE = { ok: false, error: 'Ứng dụng ngưng hỗ trợ macro' };
+-
+-function startPython() {
+-    logE('Backend đã bị vô hiệu hoá: Ứng dụng ngưng hỗ trợ macro.');
+-}
++const { spawn } = require('node:child_process')
++const { createInterface } = require('node:readline')
++let backend = null
+ 
+ function stopPython() {
+-    return Promise.resolve();
++    const child = backend
++    if (!child) return Promise.resolve()
++    child.stdin.end()
++    return new Promise(resolve => child.once('close', resolve))
+ }
+ 
+-ipcMain.handle('get-unlocker-config', async () => DISABLED_RESPONSE);
+-ipcMain.handle('save-unlocker-config', async () => DISABLED_RESPONSE);
+-ipcMain.handle('launch-game', async () => DISABLED_RESPONSE);
+-ipcMain.handle('select-game-path', async () => null);
+-ipcMain.handle('select-banner-image', async () => null);
+-ipcMain.handle('get-app-version', async () => {
+-    try {
+-        const versionPath = path.join(__dirname, 'version.json');
+-        if (fs.existsSync(versionPath)) {
+-            const data = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+-            return data.version || '1.2.3';
+-        }
+-    } catch {}
+-    return '1.2.3';
+-});
+-ipcMain.handle('check-for-update', async () => ({ hasUpdate: false }));
+-ipcMain.handle('start-update-download', async () => DISABLED_RESPONSE);
+-ipcMain.handle('cancel-update-download', async () => DISABLED_RESPONSE);
+-ipcMain.handle('apply-update-and-restart', async () => DISABLED_RESPONSE);
+-ipcMain.handle('get-update-state', async () => ({ state: 'IDLE', updateInfo: null, stats: {} }));
+-ipcMain.handle('open-external-url', async () => DISABLED_RESPONSE);
+-ipcMain.handle('quit-app', async () => {
+-    app.quit();
+-});
++ipcMain.handle('macro-stop', stopPython)
++ipcMain.handle('macro-start', async (event, config) => {
++    if (event.sender !== mainWin.webContents || backend) throw Error('Phiên đang chạy')
++    if (process.platform !== 'win32') throw Error('Bản giao diện này cần Windows')
++    const command = app.isPackaged ? path.join(process.resourcesPath, 'macro', 'Macro.exe') : 'python'
++    const args = app.isPackaged ? [] : ['-u', path.join(__dirname, '../macro/main.py')]
++    const child = backend = spawn(command, args, { windowsHide: true })
++    let error = ''
++    child.stderr.on('data', data => { error = (error + data.toString()).slice(-800) })
++    child.on('error', err => { error = err.message })
++    child.stdin.on('error', err => { error = err.message })
++    return new Promise((resolve, reject) => {
++        const timer = setTimeout(() => {
++            error = 'Python khởi động quá lâu'
++            child.kill()
++        }, 30000)
++        createInterface({ input: child.stdout }).on('line', line => {
++            if (line === 'READY') {
++                clearTimeout(timer)
++                resolve(true)
++            } else {
++                try { error = JSON.parse(line).error } catch { logE(line) }
++            }
++        })
++        child.once('close', code => {
++            clearTimeout(timer)
++            backend = null
++            if (code && !error) error = 'Python đã thoát với mã ' + code
++            reject(Error(error || 'Đã dừng'))
++            if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('macro-ended', error)
++        })
++        child.stdin.write(JSON.stringify(config) + '\n')
++    })
++})
++app.on('before-quit', stopPython)
+ 
+ async function createWindow() {
+     mainWin = new BrowserWindow({
+@@ -106,12 +112,16 @@ async function createWindow() {
+         webPreferences: {
+             nodeIntegration: false,
+             contextIsolation: true,
+-            sandbox: false,
++            sandbox: true,
+             preload: path.join(__dirname, 'preload.js')
+         }
+     });
+ 
+-    mainWin.loadFile('db.html');
++    mainWin.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
++    mainWin.webContents.on('did-start-navigation', stopPython)
++    mainWin.webContents.on('render-process-gone', stopPython)
++    mainWin.on('closed', stopPython)
++    mainWin.loadFile('classic/index.html');
+     mainWin.removeMenu();
+ 
+     mainWin.once('ready-to-show', () => {
+@@ -140,7 +150,7 @@ async function createWindow() {
+ app.whenReady().then(async () => {
+     ensureLogDir();
+     logE(`Log file: ${LOG_FILE}`);
+-    startPython();
++
+     await createWindow();
+ 
+     app.on('activate', () => {
+diff --git a/src/UI/package.json b/src/UI/package.json
+index 7c4ba40..c6bd90c 100644
+--- a/src/UI/package.json
++++ b/src/UI/package.json
+@@ -26,33 +26,20 @@
+       "requestedExecutionLevel": "asInvoker",
+       "executableName": "Cryss",
+       "icon": "icon.png",
+-      "extraResources": []
++      "extraResources": [
++        {
++          "from": "../../build/dist/Macro",
++          "to": "macro"
++        }
++      ]
+     },
+     "files": [
+-      "announcement.js",
+-      "index.html",
+       "main.js",
+       "preload.js",
+-      "shared.js",
+-      "unlocker.js",
+-      "updater.js",
+-      "version.json",
+-      "db.html",
+-      "db.js",
+-      "cb.html",
+-      "cb.js",
+-      "cus.html",
+-      "cus.js",
+-      "cuscombo.html",
+-      "cuscombo.css",
+-      "cuscombo.js",
+-      "cuscombo-advanced.html",
+-      "cuscombo-advanced.css",
+-      "cuscombo-advanced.js",
+-      "style.css",
++      "classic/**/*",
+       "icon.png",
+-      "logo.png",
+-      "assets/**/*"
++      "fonts/Monsterat.ttf",
++      "version.json"
+     ]
+   },
+   "keywords": [],
+diff --git a/src/UI/preload.js b/src/UI/preload.js
+index 8cad705..4d102c6 100644
+--- a/src/UI/preload.js
++++ b/src/UI/preload.js
+@@ -1,28 +1,6 @@
+-const { contextBridge, ipcRenderer } = require('electron');
+-
+-contextBridge.exposeInMainWorld('unlockerNative', {
+-    getConfig: () => ipcRenderer.invoke('get-unlocker-config'),
+-    saveConfig: (data) => ipcRenderer.invoke('save-unlocker-config', data),
+-    launchGame: (gamePath) => ipcRenderer.invoke('launch-game', gamePath),
+-    selectGamePath: () => ipcRenderer.invoke('select-game-path'),
+-    selectBannerImage: () => ipcRenderer.invoke('select-banner-image'),
+-    // Update Checker & Auto-Updater APIs
+-    checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
+-    getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+-    openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
+-    startUpdateDownload: () => ipcRenderer.invoke('start-update-download'),
+-    cancelUpdateDownload: () => ipcRenderer.invoke('cancel-update-download'),
+-    applyUpdateAndRestart: () => ipcRenderer.invoke('apply-update-and-restart'),
+-    getUpdateState: () => ipcRenderer.invoke('get-update-state'),
+-    onUpdateProgress: (cb) => {
+-        const handler = (_event, data) => cb(data);
+-        ipcRenderer.on('update-progress', handler);
+-        return () => ipcRenderer.removeListener('update-progress', handler);
+-    },
+-    onUpdateStatus: (cb) => {
+-        const handler = (_event, data) => cb(data);
+-        ipcRenderer.on('update-status', handler);
+-        return () => ipcRenderer.removeListener('update-status', handler);
+-    },
+-    quitApp: () => ipcRenderer.invoke('quit-app')
+-});
++const { contextBridge, ipcRenderer } = require('electron')
++contextBridge.exposeInMainWorld('macro', {
++    start: config => ipcRenderer.invoke('macro-start', config),
++    stop: () => ipcRenderer.invoke('macro-stop'),
++    onStop: fn => ipcRenderer.on('macro-ended', (_, message) => fn(message))
++})
+diff --git a/src/macro/core/runtime.py b/src/macro/core/runtime.py
+index 512ac6f..64158fe 100644
+--- a/src/macro/core/runtime.py
++++ b/src/macro/core/runtime.py
+@@ -488,6 +488,8 @@ def build_custom_combo_fn(name, python_sequence):
+ def parse_input(name):
+     """Chuyển chuỗi tên phím → pynput key/button object."""
+     log_debug(f"parse_input: {name}")
++    if name in ("arrow_left", "arrow_right"):
++        return getattr(Key, name[6:])
+     if name == "mouse_4":
+         return Button.x2
+     if name == "mouse_3":
+@@ -567,7 +569,7 @@ def worker(key):
+ 
+     _start_timer_resolution()
+     try:
+-        while running_states.get(key, False):
++        while running_states.get(key, False) and not is_no_key_pressed():
+             fn = active_bindings.get(key)
+             if fn is None:
+                 log_debug(f"Worker: no function bound to {key}")
+@@ -575,6 +577,7 @@ def worker(key):
+             try:
+                 log_debug(f"Worker: executing {fn.__name__}")
+                 fn(FPSinput)
++                time.sleep(.005)
+                 log_debug(f"Worker: finished {fn.__name__}")
+             except Exception as e:
+                 import traceback
+@@ -591,13 +594,90 @@ def worker(key):
+ 
+ # ── Keyboard / Mouse listeners ────────────────────────────────────────────────
+ 
+-def on_press(key):
+-    return
++shutdown = threading.Event()
++current = None
++_lock = threading.RLock()
+ 
+ 
+-def on_release(key):
+-    return
++class Cancelled(Exception):
++    pass
+ 
+ 
+-def on_click(x, y, button, is_pressed):
+-    return
++class GuardedController:
++    """Check focus before every press. Only release inputs owned by us."""
++    def __init__(self, device):
++        self.device = device
++        self.held = set()
++
++    def press(self, key):
++        if shutdown.is_set() or is_no_key_pressed():
++            raise Cancelled()
++        self.held.add(key)
++        self.device.press(key)
++
++    def release(self, key):
++        if key in self.held:
++            self.device.release(key)
++            self.held.discard(key)
++
++    def clear(self):
++        for key in tuple(self.held):
++            try:
++                self.release(key)
++            except Exception as exc:
++                log_debug(str(exc))
++
++
++def install_guards():
++    _macros.keyboard = GuardedController(_macros.keyboard)
++    _macros.mouse = GuardedController(_macros.mouse)
++
++
++def cancel():
++    with _lock:
++        pressed.clear()
++        running_states.clear()
++
++
++def _execute(key):
++    try:
++        worker(key)
++    finally:
++        _macros.keyboard.clear()
++        _macros.mouse.clear()
++        cancel()
++
++
++def normalized(key):
++    if isinstance(key, KeyCode) and key.char:
++        return KeyCode.from_char(key.char.lower())
++    return key
++
++
++def on_press(key, injected=False):
++    global current
++    if injected or shutdown.is_set() or not run_enabled:
++        return
++    if key == Key.f12:
++        shutdown.set()
++        cancel()
++        return
++    key = normalized(key)
++    with _lock:
++        if key not in active_bindings or not is_game_foreground():
++            return
++        if current and current.is_alive():
++            return
++        pressed.add(key)
++        running_states[key] = True
++        current = threading.Thread(target=_execute, args=(key,), daemon=True)
++        current.start()
++
++
++def on_release(key, injected=False):
++    if not injected and normalized(key) in pressed:
++        cancel()
++
++
++def on_click(x, y, button, is_pressed, injected=False):
++    (on_press if is_pressed else on_release)(button, injected)
+diff --git a/src/macro/main.py b/src/macro/main.py
+index 1a19410..e52b8eb 100644
+--- a/src/macro/main.py
++++ b/src/macro/main.py
+@@ -1,15 +1,68 @@
+-"""
+-main.py – Backend của ứng dụng đã bị vô hiệu hoá.
+-Ứng dụng ngưng hỗ trợ macro.
+-"""
+-
++"""Windows backend. One parent pipe per RUN session, EOF means STOP."""
++import json
+ import sys
++import threading
++
++from pynput import keyboard, mouse
++from core import runtime as rt
++
++
++def configure(config):
++    fps = config["FPS"]
++    if type(fps) is not int or not 1 <= fps <= 1000:
++        raise ValueError("FPS phải từ 1 đến 1000.")
++    binds = config["comboSignKeys"]
++    combos = config["customCombos"]
++    keys = list(binds.values())
++    for combo in combos:
++        if not combo.get("hotkey"):
++            continue
++        steps = combo["pythonSequence"]
++        if not steps or not any(s in rt.STEP_MAP for s in steps) or any(
++                s != "is_no_key_pressed" and s not in rt.STEP_MAP for s in steps):
++            raise ValueError("Combo có thao tác không hợp lệ.")
++        keys.append(combo["hotkey"])
++    if not keys:
++        raise ValueError("Hãy gán phím cho ít nhất một combo.")
++    for key in keys:
++        if key in {"left", "right", "shift", "shift_l", "shift_r", "w",
++                   "q", "e", "a", "d", "1", "f12"}:
++            raise ValueError(f"Phím {key} dành cho thao tác hoặc dừng. Hãy chọn phím khác.")
++    rt.FPSinput = fps
++    rt.apply_all_bindings(binds, combos)
++    if len(rt.active_bindings) != len(keys):
++        raise ValueError("Phím trùng hoặc không hỗ trợ. Hãy thử F6, F7 hoặc nút hông chuột.")
+ 
+ 
+ def main():
+-    print("Ứng dụng ngưng hỗ trợ macro.")
+-    sys.exit(0)
++    configure(json.loads(sys.stdin.buffer.readline()))
++    rt.install_guards()
++    with keyboard.Listener(on_press=rt.on_press, on_release=rt.on_release) as kb, \
++            mouse.Listener(on_click=rt.on_click) as ms:
++        try:
++            rt.run_enabled = True
++            print('READY', flush=True)
++            def wait_for_stop():
++                try:
++                    sys.stdin.buffer.read(1)
++                finally:
++                    rt.shutdown.set()
++            threading.Thread(target=wait_for_stop, daemon=True).start()
++            while not rt.shutdown.wait(.025):
++                if not kb.is_alive() or not ms.is_alive():
++                    raise RuntimeError("Mất kết nối bàn phím hoặc chuột.")
++                if rt.pressed and not rt.is_game_foreground():
++                    rt.cancel()
++        finally:
++            rt.run_enabled = False
++            rt.cancel()
++            if rt.current:
++                rt.current.join(timeout=1)
+ 
+ 
+ if __name__ == "__main__":
+-    main()
++    try:
++        main()
++    except Exception as exc:
++        print(json.dumps({"error": str(exc)}), flush=True)
++        sys.exit(1)
+diff --git a/tests/mock_ui.cjs b/tests/mock_ui.cjs
+new file mode 100644
+index 0000000..61963b4
+--- /dev/null
++++ b/tests/mock_ui.cjs
+@@ -0,0 +1,52 @@
++// Exercise renderer handlers without Electron or native inputs.
++const vm = require('node:vm'), fs = require('node:fs'), assert = require('node:assert')
++const storage = new Map()
++const localStorage = {getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
++const noop = () => {}
++function element() {
++    return {style:{},dataset:{},children:[],events:{},focus:noop,setAttribute:noop,remove:noop,
++        addEventListener(k,f){this.events[k]=f}, removeEventListener:noop,
++        classList:{add:noop,remove:noop,toggle:noop,contains:()=>false},
++        querySelector:element,appendChild(e){this.children.push(e)},prepend:noop,
++        replaceChildren(){this.children=[]},reportValidity:()=>true}
++}
++async function page(file) {
++    const ids = {}, document = {...element(),createElement:element,body:element(),
++        querySelector:()=>null,getElementById:k=>ids[k]??=element()}
++    let config
++    const window = {...element(),location:{search:''},macro:{
++        start:async c=>{config=c},stop:async()=>{config=null},onStop:noop}}
++    const ctx = vm.createContext({window,document,localStorage,URLSearchParams,setTimeout:noop})
++    vm.runInContext(fs.readFileSync('src/UI/classic/'+file+'.js','utf8'),ctx)
++    await document.events.DOMContentLoaded()
++    return {ids,ctx,window,config:()=>config}
++}
++async function test(){
++    const editor=await page('cuscombo'), el=editor.ids
++    el.comboName.value='Demo'
++    el.comboPalette.children[14].events.click()
++    el.comboPalette.children[15].events.click()
++    await editor.ctx.saveCombo()
++    const id=JSON.parse(storage.get('customCombos'))[0].id
++    editor.ctx.createNewCombo()
++    await editor.ctx.loadComboForEdit(id)
++    assert.equal(el.comboName.value,'Demo')
++    el.comboName.value='Edited'
++    await editor.ctx.saveCombo()
++    const home=await page('fe'), ui=home.ids
++    assert.equal(ui.chooseTb.children.length,5)
++    ui.chooseTb.value=ui.chooseTb.children[0].value
++    ui.bindKeyBtn.events.click()
++    home.window.events.keydown({type:'keydown',code:'F6',preventDefault:noop,stopPropagation:noop})
++    await ui.runBtn.onclick()
++    assert.equal(home.config().comboSignKeys[ui.chooseTb.value],'f6')
++    assert.equal(home.config().customCombos[0].name,'Edited')
++    await ui.runBtn.onclick()
++    assert.equal(home.config(),null)
++    const manage=await page('manage')
++    manage.ctx.openDeleteModal(id,'Edited')
++    await manage.ctx.confirmDeleteCombo()
++    assert.equal(storage.get('customCombos'),'[]')
++    console.log('Renderer flows OK')
++}
++test().catch(e=>{console.error(e);process.exitCode=1})
+diff --git a/tests/mock_windows.py b/tests/mock_windows.py
+new file mode 100644
+index 0000000..3386957
+--- /dev/null
++++ b/tests/mock_windows.py
+@@ -0,0 +1,62 @@
++"""Run from repo root. No input sent to the OS."""
++import ctypes
++import sys
++import time
++from types import SimpleNamespace as NS
++from unittest.mock import Mock
++
++sys.path.insert(0, "src/macro")
++events = []
++class Device:
++    def press(self, key):
++        events.append(("down", key))
++    def release(self, key):
++        events.append(("up", key))
++
++keys = NS(**{k:k for k in "shift shift_l shift_r f6 f7 f12".split()})
++buttons = NS(**{k:k for k in "left right middle x1 x2".split()})
++kb = NS(Key=keys, KeyCode=type("KeyCode", (), {}), Controller=Device)
++ms = NS(Button=buttons, Controller=Device)
++sys.modules.update({"pynput":NS(keyboard=kb, mouse=ms), "pynput.keyboard":kb,
++                    "pynput.mouse":ms})
++ctypes.WinDLL = Mock()
++ctypes.windll = Mock()
++from main import configure, rt
++
++rt.install_guards()
++rt.run_enabled = True
++assert len(rt.COMBO_MAP) == 5
++for combo in rt.COMBO_MAP:
++    configure(dict(FPS=120, comboSignKeys={combo:"f6"}, customCombos=[]))
++    rt.is_game_foreground = lambda: False
++    rt.on_press("f6")
++    assert not rt.pressed
++    rt.is_game_foreground = lambda: True
++    events.clear()
++    rt.on_press("f6")
++    first = rt.current
++    rt.on_press("f6")
++    assert rt.current is first
++    time.sleep(.25)
++    rt.on_release("f6")
++    first.join(2)
++    assert events and not first.is_alive(), (combo,events)
++    assert not rt._macros.keyboard.held and not rt._macros.mouse.held
++    print("OK",combo,events[:2])
++custom = [{"name":"Test","hotkey":"mouse_3","pythonSequence":["skke","is_no_key_pressed","wait_50"]}]
++configure(dict(FPS=90,comboSignKeys={},customCombos=custom))
++events.clear()
++rt.on_click(0,0,"x1",True)
++time.sleep(.04)
++rt.is_game_foreground = lambda: False
++rt.current.join(1)
++assert events and events[-1][0]=="up" and not rt.current.is_alive()
++rt.on_press("f12")
++assert rt.shutdown.is_set()
++for key in ("f12", "left", "mouse_3"):
++    try:
++        configure(dict(FPS=90, comboSignKeys={combo:key},customCombos=custom))
++    except ValueError:
++        continue
++    raise AssertionError(key)
++print("Custom, focus, emergency stop and duplicate checks OK")

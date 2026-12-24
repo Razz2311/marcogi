@@ -26,33 +26,20 @@
       "requestedExecutionLevel": "asInvoker",
       "executableName": "Cryss",
       "icon": "icon.png",
-      "extraResources": []
+      "extraResources": [
+        {
+          "from": "../../build/dist/Macro",
+          "to": "macro"
+        }
+      ]
     },
     "files": [
-      "announcement.js",
-      "index.html",
       "main.js",
       "preload.js",
-      "shared.js",
-      "unlocker.js",
-      "updater.js",
-      "version.json",
-      "db.html",
-      "db.js",
-      "cb.html",
-      "cb.js",
-      "cus.html",
-      "cus.js",
-      "cuscombo.html",
-      "cuscombo.css",
-      "cuscombo.js",
-      "cuscombo-advanced.html",
-      "cuscombo-advanced.css",
-      "cuscombo-advanced.js",
-      "style.css",
+      "classic/**/*",
       "icon.png",
-      "logo.png",
-      "assets/**/*"
+      "fonts/Monsterat.ttf",
+      "version.json"
     ]
   },
   "keywords": [],
